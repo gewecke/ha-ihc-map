@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass
 from datetime import timedelta
+from math import isfinite
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
@@ -14,7 +15,13 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from ihcsdk.ihccontroller import IHCController
 
-from .const import BUTTON_PRODUCT_IDS, CONF_AREA_MAPPINGS, DOMAIN
+from .const import (
+    BINARY_SENSOR_PRODUCT_IDS,
+    BUTTON_PRODUCT_IDS,
+    CONF_AREA_MAPPINGS,
+    DOMAIN,
+    MEASUREMENT_PRODUCT_IDS,
+)
 from .controller import (
     ControllerAuthenticationError,
     ControllerProjectError,
@@ -27,8 +34,10 @@ from .coordinator import read_runtime_values
 
 _LOGGER = logging.getLogger(__name__)
 PLATFORMS = [
+    Platform.BINARY_SENSOR,
     Platform.EVENT,
     Platform.LIGHT,
+    Platform.SENSOR,
     Platform.SWITCH,
     Platform.SIREN,
     Platform.VALVE,
@@ -43,8 +52,8 @@ class IHCMapRuntimeData:
     controller: IHCController
     project: IHCRunningProject
     controller_device_id: str
-    output_coordinator: DataUpdateCoordinator[dict[int, bool | int]]
-    input_coordinator: DataUpdateCoordinator[dict[int, bool]]
+    output_coordinator: DataUpdateCoordinator[dict[int, bool | int | float]]
+    input_coordinator: DataUpdateCoordinator[dict[int, bool | int | float]]
 
 
 async def async_setup(hass: HomeAssistant, config: dict) -> bool:
@@ -124,11 +133,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         for location in project.locations
         for element in location.elements
         if element.kind == "product"
-        and (element.product_identifier or "").lower() in BUTTON_PRODUCT_IDS
+        and (element.product_identifier or "").lower() in (
+            BUTTON_PRODUCT_IDS | BINARY_SENSOR_PRODUCT_IDS | MEASUREMENT_PRODUCT_IDS
+        )
         for input_resource in element.inputs
     }
 
-    async def async_update_outputs() -> dict[int, bool | int]:
+    async def async_update_outputs() -> dict[int, bool | int | float]:
         try:
             return await hass.async_add_executor_job(
                 read_runtime_values, controller, output_ids
@@ -148,19 +159,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     )
     entry.async_on_unload(output_coordinator.async_shutdown)
 
-    async def async_update_inputs() -> dict[int, bool]:
-        """Read an initial state snapshot for physical button inputs."""
+    async def async_update_inputs() -> dict[int, bool | int | float]:
+        """Read an initial state snapshot for product input resources."""
         try:
             values = await hass.async_add_executor_job(
                 read_runtime_values, controller, input_ids
             )
         except Exception as err:  # noqa: BLE001
             raise UpdateFailed("Unable to read IHC product inputs") from err
-        return {
-            resource_id: bool(value)
-            for resource_id, value in values.items()
-            if isinstance(value, bool) or value in (0, 1)
-        }
+        return values
 
     input_coordinator = DataUpdateCoordinator(
         hass,
@@ -179,7 +186,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             resource_id: int, value: object
         ) -> None:
             """Publish an SDK notification on Home Assistant's event loop."""
-            if not isinstance(value, (bool, int)):
+            if not _is_numeric_runtime_value(value):
                 return
             data = dict(output_coordinator.data or {})
             data[resource_id] = value
@@ -208,12 +215,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     def input_changed(resource_id: int, value: object) -> None:
         """Forward controller-thread button changes to Home Assistant."""
-        if isinstance(value, bool):
-            current_value = value
-        elif isinstance(value, int) and value in (0, 1):
-            current_value = bool(value)
-        else:
+        if not _is_numeric_runtime_value(value):
             return
+        current_value = value
 
         async def async_process_input_change() -> None:
             data = dict(input_coordinator.data or {})
@@ -228,6 +232,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 "Unable to subscribe to IHC button input resource %s", resource_id
             )
     return True
+
+
+def _is_numeric_runtime_value(value: object) -> bool:
+    """Filter values the coordinators can safely publish as entity state."""
+    return isinstance(value, (bool, int)) or (
+        isinstance(value, float) and isfinite(value)
+    )
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
