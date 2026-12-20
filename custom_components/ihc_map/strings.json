@@ -12,7 +12,7 @@
       },
       "map_locations": {
         "title": "Map IHC locations to Home Assistant areas",
-        "description": "The running project contains {location_count} locations. Choose an existing Home Assistant area for each location, or leave it unmapped."
+        "description": "IHC location → Map to a Home Assistant area. Choose an area for each location, or leave it unmapped. The project contains {location_count} locations."
       }
     },
     "error": {
@@ -29,7 +29,7 @@
     "step": {
       "init": {
         "title": "Map IHC locations to Home Assistant areas",
-        "description": "The running project contains {location_count} locations. Choose an existing Home Assistant area for each location, or leave it unmapped."
+        "description": "IHC location → Map to a Home Assistant area. Choose an area for each location, or leave it unmapped. The project contains {location_count} locations."
       }
     },
     "error": {
