@@ -126,15 +126,14 @@ class IHCMapConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         config_entry: config_entries.ConfigEntry,
     ) -> config_entries.OptionsFlow:
         """Return the mapping options flow."""
-        return IHCMapOptionsFlow(config_entry)
+        return IHCMapOptionsFlow()
 
 
 class IHCMapOptionsFlow(config_entries.OptionsFlow):
     """Edit location-to-area mappings after setup."""
 
-    def __init__(self, config_entry: config_entries.ConfigEntry) -> None:
+    def __init__(self) -> None:
         """Initialize the options flow."""
-        self.config_entry = config_entry
         self._locations: tuple[IHCLocation, ...] = ()
         self._location_fields: dict[str, str] = {}
 
