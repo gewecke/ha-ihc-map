@@ -20,6 +20,7 @@ LIGHT_PRODUCT_IDS: Final = frozenset(
         "_0x4306",
         "_0x4404",
         "_0x4406",
+        "_0x4407",
         "_0x4409",
     }
 )
