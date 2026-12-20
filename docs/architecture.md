@@ -97,16 +97,18 @@ Known button products expose each Boolean input as a Home Assistant button
 event entity. A transition to on emits `press_start`; a transition to off emits
 `press_end`. The event entity uses `ihc_input_<resource-id>` as its stable
 identity. Product codes select which products have button semantics; sensor
-products and function-block inputs remain outside this mapping until their
-stateful behavior is implemented.
+products expose discrete signals as binary sensors, and climate product codes
+expose their measured temperature, humidity, and illuminance resources as
+numeric sensors. Calibration resources remain outside the measurement mapping.
+Function-block resources are not yet exposed.
 
 ## Identity and area mapping
 
 - Use stable IHC resource IDs for entity identity while the resource exists.
 - Product and function-block device identifiers use their element resource ID
   (`ihc_product_<id>` and `ihc_functionblock_<id>`). Product output entity
-  identifiers use the output resource ID (`ihc_output_<id>`), and button event
-  identifiers use the input resource ID (`ihc_input_<id>`), both formatted as
+  identifiers use the output resource ID (`ihc_output_<id>`), and product input
+  entities use the input resource ID (`ihc_input_<id>`), both formatted as
   decimal integers.
 - Treat IHC locations as the source for Home Assistant area assignments.
 - Keep the mapping configurable and stored with the config entry, rather than
@@ -128,8 +130,8 @@ stateful behavior is implemented.
 ## Open decisions after the first milestone
 
 - Project parsing and product/function-block definition source.
-- How additional sensor, input, and function-block values map to HA entities.
-- Entity mapping rules for each supported product and function block.
+- How product configuration resources and function-block values map to HA entities.
+- Entity mapping rules for remaining supported products and function blocks.
 - Recovery behavior when a project changes or a resource disappears.
 - How mappings handle newly discovered locations and deleted locations.
 
