@@ -7,8 +7,9 @@ steps.
 
 ## First milestone requirements
 
-1. The setup flow accepts controller host, HTTP/HTTPS selection, username, and
-   password.
+1. The setup flow accepts a complete controller URL (with `http://` or
+   `https://`), username, and password. The protocol is inferred from the URL;
+   custom ports are part of the URL.
 2. One authenticated controller client owns one reusable HTTP session and
    connection pool for the active config entry. Operations must not construct
    a new client per location or entity. The initial config flow uses a
