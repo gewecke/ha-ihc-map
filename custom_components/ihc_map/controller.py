@@ -34,6 +34,15 @@ class IHCOutput:
 
 
 @dataclass(frozen=True, slots=True)
+class IHCInput:
+    """A Boolean input resource exposed by a product."""
+
+    id: int
+    name: str
+    resource_type: str
+
+
+@dataclass(frozen=True, slots=True)
 class IHCElement:
     """A product or function block declared in one IHC location."""
 
@@ -43,6 +52,7 @@ class IHCElement:
     model: str
     product_identifier: str | None = None
     outputs: tuple[IHCOutput, ...] = ()
+    inputs: tuple[IHCInput, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -269,6 +279,29 @@ def _parse_location(group: ElementTree.Element) -> IHCLocation:
                 if kind == "product"
                 else ()
             )
+            inputs = (
+                tuple(
+                    IHCInput(
+                        id=resource_id,
+                        name=resource.attrib.get("name", "").strip()
+                        or resource.tag,
+                        resource_type=resource.tag,
+                    )
+                    for resource in node.iter()
+                    if resource is not node
+                    and resource.tag
+                    in {
+                        "dataline_input",
+                        "airlink_input",
+                        "airlink_dimmer_increase",
+                        "airlink_dimmer_decrease",
+                    }
+                    and (resource_id := _resource_id(resource.attrib.get("id", "")))
+                    is not None
+                )
+                if kind == "product"
+                else ()
+            )
             elements.append(
                 IHCElement(
                     id=element_id,
@@ -277,6 +310,7 @@ def _parse_location(group: ElementTree.Element) -> IHCLocation:
                     model=model,
                     product_identifier=product_identifier,
                     outputs=outputs,
+                    inputs=inputs,
                 )
             )
 
