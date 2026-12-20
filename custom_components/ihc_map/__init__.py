@@ -38,7 +38,7 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Connect to the configured controller and load its active project."""
     try:
-        url = controller_url(entry.data["host"], entry.data[CONF_SCHEME])
+        url = controller_url(entry.data["host"], entry.data.get(CONF_SCHEME))
         controller, locations = await hass.async_add_executor_job(
             connect_and_fetch_locations,
             url,
