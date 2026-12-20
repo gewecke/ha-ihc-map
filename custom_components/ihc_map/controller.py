@@ -35,6 +35,7 @@ class IHCRunningProject:
     """The active IHC project name and its locations."""
 
     name: str
+    id2: str | None
     locations: tuple[IHCLocation, ...]
 
 
@@ -68,6 +69,34 @@ def controller_url(host: str) -> str:
         raise InvalidControllerHost
 
     return f"{parsed.scheme}://{parsed.netloc}"
+
+
+def project_entry_title(project: IHCRunningProject, url: str) -> str:
+    """Build the config entry title from project identity and host name."""
+    hostname = urlsplit(url).hostname or url
+    if not project.name:
+        return hostname
+    project_id = f" ({project.id2})" if project.id2 else ""
+    return f"{project.name}{project_id} [{hostname}]"
+
+
+def _format_project_id(raw_id: str | None) -> str | None:
+    """Format IHC project IDs like HCS: eight uppercase hexadecimal digits."""
+    if not raw_id:
+        return None
+    value = raw_id.strip().lower()
+    try:
+        if value.startswith("_0x"):
+            parsed = int(value[3:], 16)
+        elif value.startswith("0x"):
+            parsed = int(value[2:], 16)
+        else:
+            parsed = int(value, 10)
+    except ValueError:
+        return raw_id.strip() or None
+    if not 0 <= parsed <= 0xFFFFFFFF:
+        return raw_id.strip() or None
+    return f"{parsed:08X}"
 
 
 def create_controller(url: str, username: str, password: str) -> IHCController:
@@ -142,7 +171,11 @@ def fetch_project(controller: IHCController) -> IHCRunningProject:
 
     if not locations:
         raise ControllerProjectError
-    return IHCRunningProject(name=project_name, locations=locations)
+    return IHCRunningProject(
+        name=project_name,
+        id2=_format_project_id(project.attrib.get("id2")),
+        locations=locations,
+    )
 
 
 def connect_and_fetch_project(
