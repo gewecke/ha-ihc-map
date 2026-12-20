@@ -72,7 +72,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         area_id = area_mappings.get(location.id)
         for element in location.elements:
             element_name = (
-                f"Function Block: {element.name}"
+                f"Function Block: {element.model} — {element.name}"
                 if element.kind == "function_block"
                 else element.name
             )
