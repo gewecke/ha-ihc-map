@@ -47,7 +47,8 @@ steps.
 - The active project's display name is stored in
   `utcs_project/project_info/@description`, and its ID2 is the root `id2`
   attribute. HCS formats valid IDs as eight uppercase hexadecimal digits.
-  Use the title format `Name (ID2) [hostname]`, omitting ID2 if it is missing.
+  Use the title format `Name (ID2) [hostname]`, or `ID ID1 (ID2) [hostname]`
+  when the description is missing. Omit an unavailable ID.
 - Home Assistant's reconfigure flow should update the controller URL and
   credentials without requiring the user to delete the entry or its mappings.
 
