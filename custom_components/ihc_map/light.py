@@ -29,8 +29,9 @@ async def async_setup_entry(
         for location in runtime.project.locations
         for element in location.elements
         if element.kind == "product"
-        and (element.product_identifier or "").lower() in LIGHT_PRODUCT_IDS
         for output in element.outputs
+        if output.resource_type == "airlink_dimming"
+        or (element.product_identifier or "").lower() in LIGHT_PRODUCT_IDS
     )
 
 
