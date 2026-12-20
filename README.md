@@ -41,7 +41,9 @@ unnamed so Home Assistant can show it as the device's main entity.
 - Expose supported product outputs as native Home Assistant entities.
 - Expose known button product inputs as Home Assistant button event entities,
   with separate press and release events and stable resource based entity IDs.
-- Add stateful entities for sensor product inputs and function-block resources.
+- Expose supported discrete sensor inputs as binary sensors.
+- Expose product temperature, humidity, and illuminance readings as sensors.
+- Add function-block resource entities.
 - Keep configuration and diagnostics separate from ordinary controls.
 
 See [the architecture notes](docs/architecture.md) for the initial design and
@@ -65,8 +67,9 @@ See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for the dependency notice.
 
 ## Project status
 
-Controller connection, location mapping, project element discovery, and
-product output entities are implemented. Function block and input entities
+Controller connection, location mapping, project element discovery, product
+output entities, button events, discrete product input sensors, and numeric
+climate sensor readings are implemented. Function block resource entities
 remain future work. The public repository can be installed as a custom
 integration through Home Assistant's Marketplace/HACS; a versioned release has
 not yet been published.
