@@ -20,6 +20,7 @@ from .controller import (
     InvalidControllerHost,
     connect_and_fetch_project,
     controller_url,
+    project_entry_title,
 )
 
 
@@ -131,7 +132,7 @@ class IHCMapConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     return self.async_update_reload_and_abort(
                         entry,
                         unique_id=unique_id,
-                        title=project.name or url,
+                        title=project_entry_title(project, url),
                         data={
                             CONF_HOST: url,
                             CONF_USERNAME: user_input[CONF_USERNAME],
@@ -173,11 +174,7 @@ class IHCMapConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 if user_input.get(field)
             }
             return self.async_create_entry(
-                title=(
-                    self._project.name
-                    if self._project and self._project.name
-                    else self._data[CONF_HOST]
-                ),
+                title=project_entry_title(self._project, self._data[CONF_HOST]),
                 data=self._data,
                 options={CONF_AREA_MAPPINGS: mappings},
             )
