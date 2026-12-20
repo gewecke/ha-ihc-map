@@ -22,6 +22,16 @@ from .controller import (
 )
 
 
+def _location_field_label(name: str, used_fields: dict[str, str]) -> str:
+    """Return a readable unique label for a location mapping selector."""
+    label = f"{name} - Map to:"
+    occurrence = 2
+    while label in used_fields:
+        label = f"{name} ({occurrence}) - Map to:"
+        occurrence += 1
+    return label
+
+
 class IHCMapConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     """Configure an IHC controller and map its locations to HA areas."""
 
@@ -106,9 +116,7 @@ class IHCMapConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         self._location_fields = {}
 
         for location in self._locations:
-            field = f"{location.name} - Map to:"
-            if field in self._location_fields:
-                field = f"{location.name} ({location.id}) - Map to:"
+            field = _location_field_label(location.name, self._location_fields)
             self._location_fields[field] = location.id
             fields[vol.Optional(field, default="")] = vol.In(choices)
 
@@ -181,9 +189,7 @@ class IHCMapOptionsFlow(config_entries.OptionsFlow):
         self._location_fields = {}
 
         for location in self._locations:
-            field = f"{location.name} - Map to:"
-            if field in self._location_fields:
-                field = f"{location.name} ({location.id}) - Map to:"
+            field = _location_field_label(location.name, self._location_fields)
             self._location_fields[field] = location.id
             default_area = current_mappings.get(location.id, "")
             if default_area not in choices:
