@@ -124,10 +124,21 @@ mapping should follow the IHC product and function-block semantics.
 ## Open decisions after the first milestone
 
 - Project parsing and product/function-block definition source.
-- How resource changes are subscribed to or polled, and at what interval.
+- How additional sensor, input, and function-block values map to HA entities.
 - Entity mapping rules for each supported product and function block.
 - Recovery behavior when a project changes or a resource disappears.
 - How mappings handle newly discovered locations and deleted locations.
+
+## Later-stage TODOs
+
+- Revisit the HCS communication implementation as a reference, and consider an
+  HCS-inspired Python client or an `ihcsdk` fork only if we encounter concrete
+  problems with the current SDK. Examples include persistent notification
+  recovery failures, HTTPS request delays, or inability to detect and reconcile
+  controller project changes. Keep `ihcsdk` as the current implementation.
+
+See [the IHC communication assessment](ihc-communication-assessment.md) for
+the source comparison and recommended triggers for revisiting this decision.
 
 ## Current package shape
 
