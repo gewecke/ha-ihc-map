@@ -106,7 +106,8 @@ mapping should follow the IHC product and function-block semantics.
   the hub, register each project element as a device linked to that controller,
   and use the mapped area plus a `[Location] Element` display name to retain
   the project location in HA's device list. Prefix function-block names with
-  `Function Block:` to distinguish them from products.
+  `Function Block: <master_name> — <name>` to distinguish the block type from
+  its project instance name. Use `master_type` when `master_name` is absent.
 
 ## Open decisions after the first milestone
 
