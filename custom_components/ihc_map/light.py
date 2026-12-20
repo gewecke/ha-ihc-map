@@ -96,7 +96,7 @@ class IHCProductDimmingLight(CoordinatorEntity, LightEntity):
     def brightness(self) -> int:
         """Return the IHC 0–100 level as Home Assistant's 0–255 value."""
         value = self.coordinator.data.get(self._output.id, 0)
-        if not isinstance(value, int):
+        if not isinstance(value, (int, float)):
             return 0
         return max(0, min(255, round(value * 255 / 100)))
 
