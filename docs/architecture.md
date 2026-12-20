@@ -10,8 +10,10 @@ steps.
 1. The setup flow accepts controller host, HTTP/HTTPS selection, username, and
    password.
 2. One authenticated controller client owns one reusable HTTP session and
-   connection pool for the config entry. Operations must not construct a new
-   client per location or entity.
+   connection pool for the active config entry. Operations must not construct
+   a new client per location or entity. The initial config flow uses a
+   temporary client to validate credentials and discover locations, then
+   closes it before Home Assistant starts the persistent entry client.
 3. HTTPS encrypts traffic but disables certificate-chain and hostname
    verification for the configured controller, because IHC controllers use
    self-signed certificates. HTTP is also supported as an explicit choice; do
@@ -106,8 +108,6 @@ custom_components/ihc_map/
   button.py
   event.py
   diagnostics.py
-  manifest.json
-  strings.json
 ```
 
 The platform list should follow the entity types supported by the real product
