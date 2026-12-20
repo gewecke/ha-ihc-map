@@ -226,9 +226,16 @@ def _parse_location(group: ElementTree.Element) -> IHCLocation:
                 visit(node)
                 continue
 
-            name = node.attrib.get("name", "").strip() or (
-                f"{kind.replace('_', ' ').title()} {element_id}"
-            )
+            name = node.attrib.get("name", "").strip()
+            if kind == "function_block" and not name:
+                name = node.attrib.get("master_name", "").strip()
+            if not name:
+                if kind == "function_block":
+                    name = f"Unknown Function Block ({element_id})"
+                else:
+                    name = product_model(product_identifier) or (
+                        f"Unknown Product ({product_identifier or element_id})"
+                    )
             elements.append(
                 IHCElement(
                     id=element_id,
