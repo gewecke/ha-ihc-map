@@ -13,8 +13,8 @@ from ihcsdk.ihccontroller import IHCController
 from .controller import (
     ControllerAuthenticationError,
     ControllerProjectError,
-    IHCLocation,
-    connect_and_fetch_locations,
+    IHCRunningProject,
+    connect_and_fetch_project,
     controller_url,
 )
 
@@ -26,7 +26,7 @@ class IHCMapRuntimeData:
     """Connection and project data owned by one config entry."""
 
     controller: IHCController
-    locations: tuple[IHCLocation, ...]
+    project: IHCRunningProject
 
 
 async def async_setup(hass: HomeAssistant, config: dict) -> bool:
@@ -38,8 +38,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Connect to the configured controller and load its active project."""
     try:
         url = controller_url(entry.data["host"])
-        controller, locations = await hass.async_add_executor_job(
-            connect_and_fetch_locations,
+        controller, project = await hass.async_add_executor_job(
+            connect_and_fetch_project,
             url,
             entry.data["username"],
             entry.data["password"],
@@ -50,7 +50,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         _LOGGER.debug("IHC controller setup failed", exc_info=err)
         raise ConfigEntryNotReady("Unable to connect to the IHC controller") from err
 
-    entry.runtime_data = IHCMapRuntimeData(controller, locations)
+    entry.runtime_data = IHCMapRuntimeData(controller, project)
     return True
 
 
