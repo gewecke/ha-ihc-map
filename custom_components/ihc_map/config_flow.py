@@ -166,12 +166,18 @@ class IHCMapOptionsFlow(config_entries.OptionsFlow):
                 self.config_entry.data[CONF_PASSWORD],
             )
             await self.hass.async_add_executor_job(controller.disconnect, 5)
-        except (InvalidControllerHost, ControllerAuthenticationError, ControllerProjectError):
+        except (
+            InvalidControllerHost,
+            ControllerAuthenticationError,
+            ControllerProjectError,
+        ):
             errors["base"] = "cannot_connect"
-            self._locations = self.config_entry.runtime_data.locations
+            runtime_data = getattr(self.config_entry, "runtime_data", None)
+            self._locations = getattr(runtime_data, "locations", ())
         except Exception:  # noqa: BLE001
             errors["base"] = "cannot_connect"
-            self._locations = self.config_entry.runtime_data.locations
+            runtime_data = getattr(self.config_entry, "runtime_data", None)
+            self._locations = getattr(runtime_data, "locations", ())
 
         areas = area_registry.async_get(self.hass).async_list_areas()
         choices = {"": "Not mapped"}
@@ -183,8 +189,11 @@ class IHCMapOptionsFlow(config_entries.OptionsFlow):
         for location in self._locations:
             field = f"{location.name} [{location.id}]"
             self._location_fields[field] = location.id
+            default_area = current_mappings.get(location.id, "")
+            if default_area not in choices:
+                default_area = ""
             fields[
-                vol.Optional(field, default=current_mappings.get(location.id, ""))
+                vol.Optional(field, default=default_area)
             ] = vol.In(choices)
 
         return self.async_show_form(
