@@ -28,8 +28,9 @@ product ID retained as the device model ID.
 
 Product outputs are exposed using the Home Assistant entity type selected by
 the IHC product code. Socket products are outlet switches, lamp and dimmer
-products are lights, sounder products are sirens, solenoid valves are valves,
-and the fan product is a fan. Other Boolean outputs remain generic switches.
+products and `_0x4404` are lights, sounder products are sirens, solenoid
+valves are valves, and the fan product is a fan. Other Boolean outputs remain
+generic switches.
 Each entity uses its decimal IHC resource ID in its stable unique ID and is
 attached to the product device and its mapped area. A product's sole output is
 unnamed so Home Assistant can show it as the device's main entity.
