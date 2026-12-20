@@ -30,18 +30,15 @@ class IHCLocation:
     name: str
 
 
-def controller_url(host: str, legacy_scheme: str | None = None) -> str:
-    """Validate a controller URL, supporting the previous separate scheme field."""
+def controller_url(host: str) -> str:
+    """Validate a controller URL with an explicit HTTP or HTTPS scheme."""
     address = host.strip().rstrip("/")
     if not address:
         raise InvalidControllerHost
 
-    if "://" in address:
-        endpoint = address
-    elif legacy_scheme in ("http", "https"):
-        endpoint = f"{legacy_scheme}://{address}"
-    else:
+    if "://" not in address:
         raise InvalidControllerHost
+    endpoint = address
 
     try:
         parsed = urlsplit(endpoint)
