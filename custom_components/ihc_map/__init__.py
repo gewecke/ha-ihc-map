@@ -8,8 +8,10 @@ from dataclasses import dataclass
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryNotReady
+from homeassistant.helpers import device_registry as dr
 from ihcsdk.ihccontroller import IHCController
 
+from .const import CONF_AREA_MAPPINGS, DOMAIN
 from .controller import (
     ControllerAuthenticationError,
     ControllerProjectError,
@@ -28,6 +30,7 @@ class IHCMapRuntimeData:
 
     controller: IHCController
     project: IHCRunningProject
+    controller_device_id: str
 
 
 async def async_setup(hass: HomeAssistant, config: dict) -> bool:
@@ -55,7 +58,40 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     if entry.title != title:
         hass.config_entries.async_update_entry(entry, title=title)
 
-    entry.runtime_data = IHCMapRuntimeData(controller, project)
+    device_registry = dr.async_get(hass)
+    controller_device = device_registry.async_get_or_create(
+        config_entry_id=entry.entry_id,
+        identifiers={(DOMAIN, f"controller_{entry.unique_id or entry.entry_id}")},
+        manufacturer="LK IHC",
+        model="IHC Controller",
+        name=title,
+    )
+    area_mappings = entry.options.get(CONF_AREA_MAPPINGS, {})
+
+    for location in project.locations:
+        area_id = area_mappings.get(location.id)
+        for element in location.elements:
+            element_device = device_registry.async_get_or_create(
+                config_entry_id=entry.entry_id,
+                identifiers={
+                    (
+                        DOMAIN,
+                        f"element_{location.id}_{element.kind}_{element.id.lower()}",
+                    )
+                },
+                manufacturer="LK IHC",
+                model=element.model,
+                name=f"{location.name} / {element.name}",
+                via_device_id=controller_device.id,
+            )
+            if element_device.area_id != area_id:
+                device_registry.async_update_device(
+                    element_device.id, area_id=area_id
+                )
+
+    entry.runtime_data = IHCMapRuntimeData(
+        controller, project, controller_device.id
+    )
     return True
 
 
