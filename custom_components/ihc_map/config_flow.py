@@ -11,7 +11,7 @@ from homeassistant.const import CONF_HOST, CONF_PASSWORD, CONF_USERNAME
 from homeassistant.core import callback
 from homeassistant.helpers import area_registry, selector
 
-from .const import CONF_AREA_MAPPINGS, CONF_SCHEME, DEFAULT_SCHEME, DOMAIN
+from .const import CONF_AREA_MAPPINGS, CONF_SCHEME, DOMAIN
 from .controller import (
     ControllerAuthenticationError,
     ControllerProjectError,
@@ -40,7 +40,7 @@ class IHCMapConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         errors: dict[str, str] = {}
         if user_input is not None:
             try:
-                url = controller_url(user_input[CONF_HOST], user_input[CONF_SCHEME])
+                url = controller_url(user_input[CONF_HOST])
                 controller, locations = await self.hass.async_add_executor_job(
                     connect_and_fetch_locations,
                     url,
@@ -61,8 +61,7 @@ class IHCMapConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 self._abort_if_unique_id_configured()
                 self._locations = locations
                 self._data = {
-                    CONF_HOST: user_input[CONF_HOST].strip(),
-                    CONF_SCHEME: user_input[CONF_SCHEME],
+                    CONF_HOST: url,
                     CONF_USERNAME: user_input[CONF_USERNAME],
                     CONF_PASSWORD: user_input[CONF_PASSWORD],
                 }
@@ -73,9 +72,6 @@ class IHCMapConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             data_schema=vol.Schema(
                 {
                     vol.Required(CONF_HOST): str,
-                    vol.Required(CONF_SCHEME, default=DEFAULT_SCHEME): vol.In(
-                        {"https": "HTTPS", "http": "HTTP"}
-                    ),
                     vol.Required(CONF_USERNAME): str,
                     vol.Required(CONF_PASSWORD): selector.TextSelector(
                         selector.TextSelectorConfig(
@@ -156,7 +152,7 @@ class IHCMapOptionsFlow(config_entries.OptionsFlow):
         try:
             url = controller_url(
                 self.config_entry.data[CONF_HOST],
-                self.config_entry.data[CONF_SCHEME],
+                self.config_entry.data.get(CONF_SCHEME),
             )
             controller, self._locations = await self.hass.async_add_executor_job(
                 connect_and_fetch_locations,
