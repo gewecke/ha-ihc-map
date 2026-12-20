@@ -13,7 +13,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from . import IHCMapRuntimeData
-from .const import DOMAIN
+from .const import DOMAIN, RELAY_LIGHT_PRODUCT_IDS
 from .controller import IHCOutput
 
 
@@ -22,16 +22,29 @@ async def async_setup_entry(
     entry: ConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
-    """Set up product light level outputs."""
+    """Set up product outputs that represent lights."""
     runtime: IHCMapRuntimeData = entry.runtime_data
     async_add_entities(
-        IHCProductDimmingLight(runtime, element.id, output)
+        light_entity(runtime, element.id, output)
         for location in runtime.project.locations
         for element in location.elements
         if element.kind == "product"
         for output in element.outputs
         if output.resource_type == "airlink_dimming"
+        or (
+            output.resource_type == "airlink_relay"
+            and (element.product_identifier or "").lower() in RELAY_LIGHT_PRODUCT_IDS
+        )
     )
+
+
+def light_entity(
+    runtime: IHCMapRuntimeData, element_id: int, output: IHCOutput
+) -> LightEntity:
+    """Create the correct light entity for a product output."""
+    if output.resource_type == "airlink_relay":
+        return IHCProductRelayLight(runtime, element_id, output)
+    return IHCProductDimmingLight(runtime, element_id, output)
 
 
 class IHCProductDimmingLight(CoordinatorEntity, LightEntity):
@@ -98,5 +111,63 @@ class IHCProductDimmingLight(CoordinatorEntity, LightEntity):
         if not success:
             raise HomeAssistantError(
                 f"Unable to turn off IHC light level {self._output.id}"
+            )
+        await self.coordinator.async_request_refresh()
+
+
+class IHCProductRelayLight(CoordinatorEntity, LightEntity):
+    """A Boolean IHC relay output that controls a lamp."""
+
+    _attr_has_entity_name = True
+    _attr_color_mode = ColorMode.ONOFF
+    _attr_supported_color_modes = {ColorMode.ONOFF}
+
+    def __init__(
+        self, runtime: IHCMapRuntimeData, element_id: int, output: IHCOutput
+    ) -> None:
+        """Initialize an on/off lamp entity."""
+        super().__init__(runtime.output_coordinator)
+        self._runtime = runtime
+        self._output = output
+        self._attr_unique_id = f"ihc_output_{output.id}"
+        self._attr_name = output.name
+        self._attr_device_info = DeviceInfo(
+            identifiers={(DOMAIN, f"ihc_product_{element_id}")}
+        )
+
+    @property
+    def suggested_object_id(self) -> str:
+        """Use the stable resource ID for the Home Assistant entity ID."""
+        return f"ihc_output_{self._output.id}"
+
+    @property
+    def available(self) -> bool:
+        """Return whether the output was read successfully."""
+        return super().available and self._output.id in self.coordinator.data
+
+    @property
+    def is_on(self) -> bool:
+        """Return the output's current Boolean value."""
+        return bool(self.coordinator.data.get(self._output.id, False))
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        """Turn on the lamp relay."""
+        success = await self.hass.async_add_executor_job(
+            self._runtime.controller.set_runtime_value_bool, self._output.id, True
+        )
+        if not success:
+            raise HomeAssistantError(
+                f"Unable to turn on IHC light output {self._output.id}"
+            )
+        await self.coordinator.async_request_refresh()
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        """Turn off the lamp relay."""
+        success = await self.hass.async_add_executor_job(
+            self._runtime.controller.set_runtime_value_bool, self._output.id, False
+        )
+        if not success:
+            raise HomeAssistantError(
+                f"Unable to turn off IHC light output {self._output.id}"
             )
         await self.coordinator.async_request_refresh()
