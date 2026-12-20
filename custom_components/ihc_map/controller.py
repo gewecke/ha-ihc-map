@@ -9,6 +9,8 @@ from defusedxml import ElementTree
 from ihcsdk.ihccontroller import IHCController
 from requests.adapters import HTTPAdapter
 
+from .product_catalog import product_model
+
 
 class InvalidControllerHost(ValueError):
     """The supplied host is not a valid IHC controller endpoint."""
@@ -30,6 +32,7 @@ class IHCElement:
     name: str
     kind: str
     model: str
+    product_identifier: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -199,8 +202,13 @@ def _parse_location(group: ElementTree.Element) -> IHCLocation:
             if node.tag == "group":
                 continue
 
+            element_id = node.attrib.get("id", "").strip()
+            if not element_id:
+                continue
+
             if node.tag == "functionblock":
                 kind = "function_block"
+                product_identifier = None
                 model = (
                     node.attrib.get("master_type", "").strip()
                     or node.attrib.get("master_name", "").strip()
@@ -208,22 +216,27 @@ def _parse_location(group: ElementTree.Element) -> IHCLocation:
                 )
             elif node.tag.startswith("product_"):
                 kind = "product"
-                model = (
-                    node.attrib.get("product_identifier", "").strip().lstrip("_")
-                    or node.tag.removeprefix("product_")
+                product_identifier = (
+                    node.attrib.get("product_identifier", "").strip() or None
+                )
+                model = product_model(product_identifier) or (
+                    f"Unknown Product ({product_identifier or element_id})"
                 )
             else:
                 visit(node)
                 continue
 
-            element_id = node.attrib.get("id", "").strip()
-            if not element_id:
-                continue
             name = node.attrib.get("name", "").strip() or (
                 f"{kind.replace('_', ' ').title()} {element_id}"
             )
             elements.append(
-                IHCElement(id=element_id, name=name, kind=kind, model=model)
+                IHCElement(
+                    id=element_id,
+                    name=name,
+                    kind=kind,
+                    model=model,
+                    product_identifier=product_identifier,
+                )
             )
 
     visit(group)
