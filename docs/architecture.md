@@ -104,8 +104,9 @@ mapping should follow the IHC product and function-block semantics.
   element in that project location.
 - HA's native device model cannot nest child devices. Use the controller as
   the hub, register each project element as a device linked to that controller,
-  and use the mapped area plus a `Location / Element` display name to retain
-  the project location in HA's device list.
+  and use the mapped area plus a `[Location] Element` display name to retain
+  the project location in HA's device list. Prefix function-block names with
+  `Function Block:` to distinguish them from products.
 
 ## Open decisions after the first milestone
 
