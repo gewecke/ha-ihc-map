@@ -16,8 +16,9 @@ from .controller import (
     ControllerAuthenticationError,
     ControllerProjectError,
     IHCLocation,
+    IHCRunningProject,
     InvalidControllerHost,
-    connect_and_fetch_locations,
+    connect_and_fetch_project,
     controller_url,
 )
 
@@ -40,7 +41,7 @@ class IHCMapConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     def __init__(self) -> None:
         """Initialize the setup flow."""
         self._data: dict[str, str] = {}
-        self._locations: tuple[IHCLocation, ...] = ()
+        self._project: IHCRunningProject | None = None
         self._location_fields: dict[str, str] = {}
 
     async def async_step_user(
@@ -51,8 +52,8 @@ class IHCMapConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         if user_input is not None:
             try:
                 url = controller_url(user_input[CONF_HOST])
-                controller, locations = await self.hass.async_add_executor_job(
-                    connect_and_fetch_locations,
+                controller, project = await self.hass.async_add_executor_job(
+                    connect_and_fetch_project,
                     url,
                     user_input[CONF_USERNAME],
                     user_input[CONF_PASSWORD],
@@ -69,7 +70,7 @@ class IHCMapConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             else:
                 await self.async_set_unique_id(urlsplit(url).netloc.lower())
                 self._abort_if_unique_id_configured()
-                self._locations = locations
+                self._project = project
                 self._data = {
                     CONF_HOST: url,
                     CONF_USERNAME: user_input[CONF_USERNAME],
@@ -93,6 +94,74 @@ class IHCMapConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             errors=errors,
         )
 
+    async def async_step_reconfigure(
+        self, user_input: dict[str, Any] | None = None
+    ) -> config_entries.ConfigFlowResult:
+        """Change the controller URL or credentials for this entry."""
+        entry = self._get_reconfigure_entry()
+        errors: dict[str, str] = {}
+
+        if user_input is not None:
+            try:
+                url = controller_url(user_input[CONF_HOST])
+                password = user_input.get(CONF_PASSWORD) or entry.data[CONF_PASSWORD]
+                controller, project = await self.hass.async_add_executor_job(
+                    connect_and_fetch_project,
+                    url,
+                    user_input[CONF_USERNAME],
+                    password,
+                )
+                await self.hass.async_add_executor_job(controller.disconnect, 5)
+            except InvalidControllerHost:
+                errors["base"] = "invalid_host"
+            except ControllerAuthenticationError:
+                errors["base"] = "invalid_auth"
+            except ControllerProjectError:
+                errors["base"] = "invalid_project"
+            except Exception:  # noqa: BLE001
+                errors["base"] = "cannot_connect"
+            else:
+                unique_id = urlsplit(url).netloc.lower()
+                duplicate = self.hass.config_entries.async_entry_for_domain_unique_id(
+                    DOMAIN, unique_id
+                )
+                if duplicate is not None and duplicate.entry_id != entry.entry_id:
+                    errors["base"] = "already_configured"
+                else:
+                    return self.async_update_reload_and_abort(
+                        entry,
+                        unique_id=unique_id,
+                        title=project.name or url,
+                        data={
+                            CONF_HOST: url,
+                            CONF_USERNAME: user_input[CONF_USERNAME],
+                            CONF_PASSWORD: password,
+                        },
+                    )
+
+        schema = vol.Schema(
+            {
+                vol.Required(CONF_HOST): str,
+                vol.Required(CONF_USERNAME): str,
+                vol.Optional(CONF_PASSWORD): selector.TextSelector(
+                    selector.TextSelectorConfig(
+                        type=selector.TextSelectorType.PASSWORD
+                    )
+                ),
+            }
+        )
+        return self.async_show_form(
+            step_id="reconfigure",
+            data_schema=self.add_suggested_values_to_schema(
+                schema,
+                {
+                    CONF_HOST: entry.data[CONF_HOST],
+                    CONF_USERNAME: entry.data[CONF_USERNAME],
+                },
+            ),
+            errors=errors,
+        )
+
     async def async_step_map_locations(
         self, user_input: dict[str, Any] | None = None
     ) -> config_entries.ConfigFlowResult:
@@ -104,7 +173,11 @@ class IHCMapConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 if user_input.get(field)
             }
             return self.async_create_entry(
-                title=self._data[CONF_HOST],
+                title=(
+                    self._project.name
+                    if self._project and self._project.name
+                    else self._data[CONF_HOST]
+                ),
                 data=self._data,
                 options={CONF_AREA_MAPPINGS: mappings},
             )
@@ -115,7 +188,8 @@ class IHCMapConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         fields: dict[vol.Marker, Any] = {}
         self._location_fields = {}
 
-        for location in self._locations:
+        locations = self._project.locations if self._project else ()
+        for location in locations:
             field = _location_field_label(location.name, self._location_fields)
             self._location_fields[field] = location.id
             fields[vol.Optional(field, default="")] = vol.In(choices)
@@ -123,7 +197,9 @@ class IHCMapConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         return self.async_show_form(
             step_id="map_locations",
             data_schema=vol.Schema(fields),
-            description_placeholders={"location_count": str(len(self._locations))},
+            description_placeholders={
+                "location_count": str(len(locations))
+            },
         )
 
     @staticmethod
@@ -161,13 +237,14 @@ class IHCMapOptionsFlow(config_entries.OptionsFlow):
         errors: dict[str, str] = {}
         try:
             url = controller_url(self.config_entry.data[CONF_HOST])
-            controller, self._locations = await self.hass.async_add_executor_job(
-                connect_and_fetch_locations,
+            controller, project = await self.hass.async_add_executor_job(
+                connect_and_fetch_project,
                 url,
                 self.config_entry.data[CONF_USERNAME],
                 self.config_entry.data[CONF_PASSWORD],
             )
             await self.hass.async_add_executor_job(controller.disconnect, 5)
+            self._locations = project.locations
         except (
             InvalidControllerHost,
             ControllerAuthenticationError,
@@ -175,11 +252,13 @@ class IHCMapOptionsFlow(config_entries.OptionsFlow):
         ):
             errors["base"] = "cannot_connect"
             runtime_data = getattr(self.config_entry, "runtime_data", None)
-            self._locations = getattr(runtime_data, "locations", ())
+            project = getattr(runtime_data, "project", None)
+            self._locations = getattr(project, "locations", ())
         except Exception:  # noqa: BLE001
             errors["base"] = "cannot_connect"
             runtime_data = getattr(self.config_entry, "runtime_data", None)
-            self._locations = getattr(runtime_data, "locations", ())
+            project = getattr(runtime_data, "project", None)
+            self._locations = getattr(project, "locations", ())
 
         areas = area_registry.async_get(self.hass).async_list_areas()
         choices = {"": "Not mapped"}
