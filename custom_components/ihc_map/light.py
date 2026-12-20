@@ -13,7 +13,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from . import IHCMapRuntimeData
-from .const import DOMAIN, RELAY_LIGHT_PRODUCT_IDS
+from .const import BINARY_LIGHT_PRODUCT_IDS, DOMAIN
 from .controller import IHCOutput
 
 
@@ -32,8 +32,8 @@ async def async_setup_entry(
         for output in element.outputs
         if output.resource_type == "airlink_dimming"
         or (
-            output.resource_type == "airlink_relay"
-            and (element.product_identifier or "").lower() in RELAY_LIGHT_PRODUCT_IDS
+            output.resource_type in {"dataline_output", "airlink_relay"}
+            and (element.product_identifier or "").lower() in BINARY_LIGHT_PRODUCT_IDS
         )
     )
 
@@ -42,8 +42,8 @@ def light_entity(
     runtime: IHCMapRuntimeData, element_id: int, output: IHCOutput
 ) -> LightEntity:
     """Create the correct light entity for a product output."""
-    if output.resource_type == "airlink_relay":
-        return IHCProductRelayLight(runtime, element_id, output)
+    if output.resource_type in {"dataline_output", "airlink_relay"}:
+        return IHCProductBinaryLight(runtime, element_id, output)
     return IHCProductDimmingLight(runtime, element_id, output)
 
 
@@ -115,8 +115,8 @@ class IHCProductDimmingLight(CoordinatorEntity, LightEntity):
         await self.coordinator.async_request_refresh()
 
 
-class IHCProductRelayLight(CoordinatorEntity, LightEntity):
-    """A Boolean IHC relay output that controls a lamp."""
+class IHCProductBinaryLight(CoordinatorEntity, LightEntity):
+    """A Boolean output on a product classified as a light."""
 
     _attr_has_entity_name = True
     _attr_color_mode = ColorMode.ONOFF
@@ -125,7 +125,7 @@ class IHCProductRelayLight(CoordinatorEntity, LightEntity):
     def __init__(
         self, runtime: IHCMapRuntimeData, element_id: int, output: IHCOutput
     ) -> None:
-        """Initialize an on/off lamp entity."""
+        """Initialize an on/off light entity."""
         super().__init__(runtime.output_coordinator)
         self._runtime = runtime
         self._output = output
@@ -151,7 +151,7 @@ class IHCProductRelayLight(CoordinatorEntity, LightEntity):
         return bool(self.coordinator.data.get(self._output.id, False))
 
     async def async_turn_on(self, **kwargs: Any) -> None:
-        """Turn on the lamp relay."""
+        """Turn on the light output."""
         success = await self.hass.async_add_executor_job(
             self._runtime.controller.set_runtime_value_bool, self._output.id, True
         )
@@ -162,7 +162,7 @@ class IHCProductRelayLight(CoordinatorEntity, LightEntity):
         await self.coordinator.async_request_refresh()
 
     async def async_turn_off(self, **kwargs: Any) -> None:
-        """Turn off the lamp relay."""
+        """Turn off the light output."""
         success = await self.hass.async_add_executor_job(
             self._runtime.controller.set_runtime_value_bool, self._output.id, False
         )
