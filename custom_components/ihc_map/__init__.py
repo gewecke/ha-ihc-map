@@ -10,7 +10,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryNotReady
 from ihcsdk.ihccontroller import IHCController
 
-from .const import CONF_SCHEME, DOMAIN
+from .const import CONF_SCHEME
 from .controller import (
     ControllerAuthenticationError,
     ControllerProjectError,
