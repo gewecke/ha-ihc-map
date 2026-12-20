@@ -26,7 +26,13 @@ from .controller import (
 from .coordinator import read_runtime_values
 
 _LOGGER = logging.getLogger(__name__)
-PLATFORMS = [Platform.LIGHT, Platform.SWITCH]
+PLATFORMS = [
+    Platform.LIGHT,
+    Platform.SWITCH,
+    Platform.SIREN,
+    Platform.VALVE,
+    Platform.FAN,
+]
 
 
 @dataclass(slots=True)
