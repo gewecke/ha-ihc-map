@@ -34,13 +34,15 @@ Each entity uses its decimal IHC resource ID in its stable unique ID and is
 attached to the product device and its mapped area. A product's sole output is
 unnamed so Home Assistant can show it as the device's main entity.
 
-## Planned capabilities
+## Current capabilities and next steps
 
 - Discover IHC locations, products, function blocks, and their resources.
 - Let the user map IHC locations to Home Assistant areas.
-- Expose controls and sensors as native Home Assistant entities.
+- Expose supported product outputs as native Home Assistant entities.
+- Expose known button product inputs as Home Assistant button event entities,
+  with separate press and release events and stable resource based entity IDs.
+- Add stateful entities for sensor product inputs and function-block resources.
 - Keep configuration and diagnostics separate from ordinary controls.
-- Give momentary IHC inputs clear event or button behavior.
 
 See [the architecture notes](docs/architecture.md) for the initial design and
 the decisions that remain open.
