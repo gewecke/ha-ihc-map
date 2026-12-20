@@ -50,6 +50,17 @@ the decisions that remain open.
 The custom integration lives in `custom_components/ihc_map/`, following
 Home Assistant's custom integration layout.
 
+## Third-party software
+
+IHC Map uses the `ihcsdk` Python package by Jens Nielsen for communication with
+IHC controllers, including runtime value notifications. The package is
+available from [PyPI](https://pypi.org/project/ihcsdk/) and its source is at
+[dingusdk/PythonIhcSdk](https://github.com/dingusdk/PythonIhcSdk). It is
+licensed under GPL-3.0-or-later. IHC Map depends on the published package; it
+does not include a copy of the SDK source.
+
+See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for the dependency notice.
+
 ## Project status
 
 Controller connection, location mapping, project element discovery, and
