@@ -62,7 +62,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     controller_device = device_registry.async_get_or_create(
         config_entry_id=entry.entry_id,
         identifiers={(DOMAIN, f"controller_{entry.unique_id or entry.entry_id}")},
-        manufacturer="LK IHC",
+        manufacturer="IHC Map",
         model="IHC Controller",
         name=title,
     )
@@ -79,7 +79,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                         f"element_{location.id}_{element.kind}_{element.id.lower()}",
                     )
                 },
-                manufacturer="LK IHC",
+                manufacturer="IHC Map",
                 model=element.model,
                 model_id=element.product_identifier,
                 name=f"{location.name} / {element.name}",
