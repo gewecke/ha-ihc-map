@@ -44,6 +44,11 @@ steps.
   socket while still sharing one authenticated client and pool.
 - HCS's project parser identifies locations at
   `utcs_project/groups/group`, retaining each group's `id` and `name`.
+- The active project's display name is stored in
+  `utcs_project/project_info/@description`; use it as the Home Assistant
+  config entry title and fall back to the controller URL when it is empty.
+- Home Assistant's reconfigure flow should update the controller URL and
+  credentials without requiring the user to delete the entry or its mappings.
 
 ## Data path
 
