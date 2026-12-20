@@ -55,6 +55,11 @@ class IHCProductDimmingLight(CoordinatorEntity, LightEntity):
         )
 
     @property
+    def suggested_object_id(self) -> str:
+        """Use the stable resource ID for the Home Assistant entity ID."""
+        return f"ihc_output_{self._output.id}"
+
+    @property
     def available(self) -> bool:
         """Return whether the output was read successfully."""
         return super().available and self._output.id in self.coordinator.data
