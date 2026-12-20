@@ -106,7 +106,7 @@ class IHCMapConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         self._location_fields = {}
 
         for location in self._locations:
-            field = f"{location.name} [{location.id}]"
+            field = f"IHC location: {location.name} [{location.id}]"
             self._location_fields[field] = location.id
             fields[vol.Optional(field, default="")] = vol.In(choices)
 
@@ -179,7 +179,7 @@ class IHCMapOptionsFlow(config_entries.OptionsFlow):
         self._location_fields = {}
 
         for location in self._locations:
-            field = f"{location.name} [{location.id}]"
+            field = f"IHC location: {location.name} [{location.id}]"
             self._location_fields[field] = location.id
             default_area = current_mappings.get(location.id, "")
             if default_area not in choices:
