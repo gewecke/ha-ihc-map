@@ -27,8 +27,9 @@ products use the selected English name from the HCS catalogue, with the IHC
 product ID retained as the device model ID.
 
 Product outputs are exposed using the Home Assistant entity type selected by
-the IHC product code. Socket products are outlet switches, lamp and dimmer
-products and combined relay products `_0x4404` and `_0x4407` are lights,
+the IHC product code. Socket products, receiver relays, and relay pucks are
+outlet switches. Lamp and dimmer products, plus combined relay products
+`_0x4404` and `_0x4407`, are lights,
 sounder products are sirens, solenoid valves are valves, and the fan product
 is a fan. Other Boolean outputs remain generic switches.
 Each entity uses its decimal IHC resource ID in its stable unique ID and is
