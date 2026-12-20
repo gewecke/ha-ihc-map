@@ -3,14 +3,15 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
+from math import isfinite
 
 from ihcsdk.ihccontroller import IHCController
 
 
 def read_runtime_values(
     controller: IHCController, resource_ids: set[int]
-) -> dict[int, bool | int]:
-    """Read product outputs in one controller request when supported."""
+) -> dict[int, bool | int | float]:
+    """Read runtime resources in one controller request when supported."""
     if not resource_ids:
         return {}
 
@@ -27,25 +28,32 @@ def read_runtime_values(
     return {
         resource_id: value
         for resource_id in ids
-        if isinstance((value := controller.get_runtime_value(resource_id)), (bool, int))
+        if _is_runtime_value(value := controller.get_runtime_value(resource_id))
     }
 
 
-def _normalize_values(values: object) -> dict[int, bool | int] | None:
+def _normalize_values(values: object) -> dict[int, bool | int | float] | None:
     """Normalize the SDK's batched resource-value response."""
     if not isinstance(values, Mapping):
         return None
 
-    normalized: dict[int, bool | int] = {}
+    normalized: dict[int, bool | int | float] = {}
     for raw_id, value in values.items():
         try:
             resource_id = int(raw_id)
         except (TypeError, ValueError):
             continue
-        if isinstance(value, (bool, int)):
+        if _is_runtime_value(value):
             normalized[resource_id] = value
         elif isinstance(value, Mapping):
             nested_value = value.get("value")
-            if isinstance(nested_value, (bool, int)):
+            if _is_runtime_value(nested_value):
                 normalized[resource_id] = nested_value
     return normalized
+
+
+def _is_runtime_value(value: object) -> bool:
+    """Accept runtime scalar values that Home Assistant can store."""
+    return isinstance(value, (bool, int)) or (
+        isinstance(value, float) and isfinite(value)
+    )
