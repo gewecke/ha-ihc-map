@@ -24,8 +24,12 @@ products, and function blocks, and lets the user map locations to Home
 Assistant areas. Discovered products and function blocks are registered as
 devices linked to their controller and assigned to the mapped area. Known
 products use the selected English name from the HCS catalogue, with the IHC
-product ID retained as the device model ID. Entity creation is the next
-milestone.
+product ID retained as the device model ID.
+
+Product outputs are now exposed as Home Assistant entities. Boolean outputs
+are switches; light-level outputs are dimmable lights. Each entity uses its
+decimal IHC resource ID in its stable unique ID and is attached to the product
+device and its mapped area.
 
 ## Planned capabilities
 
@@ -45,7 +49,8 @@ Home Assistant's custom integration layout.
 
 ## Project status
 
-Controller connection, location mapping, and project element discovery are
-implemented. Entity creation is not implemented yet. The public repository can
-be installed as a custom integration through Home Assistant's Marketplace/HACS;
-a versioned release has not yet been published.
+Controller connection, location mapping, project element discovery, and
+product output entities are implemented. Function block and input entities
+remain future work. The public repository can be installed as a custom
+integration through Home Assistant's Marketplace/HACS; a versioned release has
+not yet been published.
