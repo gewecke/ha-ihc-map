@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from dataclasses import dataclass
 from urllib.parse import urlsplit
 
@@ -35,7 +36,7 @@ class IHCOutput:
 
 @dataclass(frozen=True, slots=True)
 class IHCInput:
-    """A Boolean input resource exposed by a product."""
+    """An input or measured value resource exposed by a product."""
 
     id: int
     name: str
@@ -279,6 +280,28 @@ def _parse_location(group: ElementTree.Element) -> IHCLocation:
                 if kind == "product"
                 else ()
             )
+            input_resource_tags = {
+                "dataline_input",
+                "airlink_input",
+                "airlink_dimmer_increase",
+                "airlink_dimmer_decrease",
+                "resource_input",
+                "resource_temperature",
+                "resource_humidity_level",
+                "resource_light",
+            }
+
+            def product_resources(
+                parent: ElementTree.Element,
+            ) -> Iterator[ElementTree.Element]:
+                """Walk product resources, skipping settings and scenes."""
+                for resource in parent:
+                    if resource.tag in {"settings", "internalsettings", "scenes"}:
+                        continue
+                    if resource.tag in input_resource_tags:
+                        yield resource
+                    yield from product_resources(resource)
+
             inputs = (
                 tuple(
                     IHCInput(
@@ -287,16 +310,8 @@ def _parse_location(group: ElementTree.Element) -> IHCLocation:
                         or resource.tag,
                         resource_type=resource.tag,
                     )
-                    for resource in node.iter()
-                    if resource is not node
-                    and resource.tag
-                    in {
-                        "dataline_input",
-                        "airlink_input",
-                        "airlink_dimmer_increase",
-                        "airlink_dimmer_decrease",
-                    }
-                    and (resource_id := _resource_id(resource.attrib.get("id", "")))
+                    for resource in product_resources(node)
+                    if (resource_id := _resource_id(resource.attrib.get("id", "")))
                     is not None
                 )
                 if kind == "product"
