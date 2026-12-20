@@ -1,6 +1,6 @@
 {
   "domain": "ihc_map",
-  "name": "IHC Controller",
+  "name": "IHC Map",
   "codeowners": ["@gewecke"],
   "config_flow": true,
   "documentation": "https://github.com/gewecke/ha-ihc-map",
