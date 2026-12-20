@@ -30,6 +30,14 @@ class IHCLocation:
     name: str
 
 
+@dataclass(frozen=True, slots=True)
+class IHCRunningProject:
+    """The active IHC project name and its locations."""
+
+    name: str
+    locations: tuple[IHCLocation, ...]
+
+
 def controller_url(host: str) -> str:
     """Validate a controller URL with an explicit HTTP or HTTPS scheme."""
     address = host.strip().rstrip("/")
@@ -97,8 +105,8 @@ def create_controller(url: str, username: str, password: str) -> IHCController:
     return controller
 
 
-def fetch_locations(controller: IHCController) -> tuple[IHCLocation, ...]:
-    """Authenticate, download the active project, and read its locations."""
+def fetch_project(controller: IHCController) -> IHCRunningProject:
+    """Authenticate, download the active project, and read its metadata."""
     if not controller.authenticate():
         raise ControllerAuthenticationError
 
@@ -111,6 +119,12 @@ def fetch_locations(controller: IHCController) -> tuple[IHCLocation, ...]:
         groups = project.find("./groups")
         if groups is None:
             raise ControllerProjectError
+        project_info = project.find("./project_info")
+        project_name = (
+            project_info.attrib.get("description", "").strip()
+            if project_info is not None
+            else ""
+        )
 
         locations = tuple(
             IHCLocation(
@@ -128,16 +142,16 @@ def fetch_locations(controller: IHCController) -> tuple[IHCLocation, ...]:
 
     if not locations:
         raise ControllerProjectError
-    return locations
+    return IHCRunningProject(name=project_name, locations=locations)
 
 
-def connect_and_fetch_locations(
+def connect_and_fetch_project(
     url: str, username: str, password: str
-) -> tuple[IHCController, tuple[IHCLocation, ...]]:
+) -> tuple[IHCController, IHCRunningProject]:
     """Create a controller client and read its active project."""
     controller = create_controller(url, username, password)
     try:
-        return controller, fetch_locations(controller)
+        return controller, fetch_project(controller)
     except Exception:
         controller.disconnect(timeout=5)
         raise
