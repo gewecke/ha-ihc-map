@@ -26,6 +26,11 @@ steps.
 6. Present the discovered locations in setup and let the user map each one to
    an existing Home Assistant area. Persist mappings by IHC location ID, not
    by display name, so renames do not discard them.
+7. Discover project `product_*` nodes and `functionblock` nodes within each
+   location, retaining their type, project ID, name, and model metadata.
+8. Register the controller as the hub device. Register each product and
+   function block as a device linked to that controller, and assign it to the
+   HA area mapped from its IHC location.
 
 ## HCS and existing Home Assistant findings
 
@@ -44,6 +49,9 @@ steps.
   socket while still sharing one authenticated client and pool.
 - HCS's project parser identifies locations at
   `utcs_project/groups/group`, retaining each group's `id` and `name`.
+- IHC products and function blocks are declared inside their project location
+  groups. Products use `product_*` elements and function blocks use
+  `functionblock`; both expose a project `id` and display `name`.
 - The active project's display name is stored in
   `utcs_project/project_info/@description`, and its ID2 is the root `id2`
   attribute. HCS formats valid IDs as eight uppercase hexadecimal digits.
@@ -87,6 +95,13 @@ mapping should follow the IHC product and function-block semantics.
   changing the controller project.
 - Reconcile renamed locations and resources without changing entity IDs when
   their underlying IHC IDs remain stable.
+- Keep each product/function block's containing IHC location ID in the
+  normalized project model. The location-to-area mapping applies to every
+  element in that project location.
+- HA's native device model cannot nest child devices. Use the controller as
+  the hub, register each project element as a device linked to that controller,
+  and use the mapped area plus a `Location / Element` display name to retain
+  the project location in HA's device list.
 
 ## Open decisions after the first milestone
 
