@@ -71,6 +71,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     for location in project.locations:
         area_id = area_mappings.get(location.id)
         for element in location.elements:
+            element_name = (
+                f"Function Block: {element.name}"
+                if element.kind == "function_block"
+                else element.name
+            )
             element_device = device_registry.async_get_or_create(
                 config_entry_id=entry.entry_id,
                 identifiers={
@@ -82,7 +87,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 manufacturer="IHC Map",
                 model=element.model,
                 model_id=element.product_identifier,
-                name=f"[{location.name}] {element.name}",
+                name=f"[{location.name}] {element_name}",
                 via_device_id=controller_device.id,
             )
             if element_device.area_id != area_id:
