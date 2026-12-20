@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from homeassistant.components.switch import SwitchEntity
+from homeassistant.components.switch import SwitchDeviceClass, SwitchEntity
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
@@ -13,7 +13,14 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from . import IHCMapRuntimeData
-from .const import DOMAIN, LIGHT_PRODUCT_IDS
+from .const import (
+    DOMAIN,
+    FAN_PRODUCT_IDS,
+    LIGHT_PRODUCT_IDS,
+    OUTLET_PRODUCT_IDS,
+    SIREN_PRODUCT_IDS,
+    VALVE_PRODUCT_IDS,
+)
 from .controller import IHCOutput
 
 BOOLEAN_OUTPUT_TYPES = {
@@ -36,11 +43,16 @@ async def async_setup_entry(
             element.id,
             output,
             main_entity=len(element.outputs) == 1,
+            is_outlet=(element.product_identifier or "").lower()
+            in OUTLET_PRODUCT_IDS,
         )
         for location in runtime.project.locations
         for element in location.elements
         if element.kind == "product"
         and (element.product_identifier or "").lower() not in LIGHT_PRODUCT_IDS
+        and (element.product_identifier or "").lower() not in SIREN_PRODUCT_IDS
+        and (element.product_identifier or "").lower() not in VALVE_PRODUCT_IDS
+        and (element.product_identifier or "").lower() not in FAN_PRODUCT_IDS
         for output in element.outputs
         if output.resource_type in BOOLEAN_OUTPUT_TYPES
     )
@@ -60,12 +72,15 @@ class IHCProductOutputSwitch(
         output: IHCOutput,
         *,
         main_entity: bool,
+        is_outlet: bool,
     ) -> None:
         """Initialize an output switch."""
         super().__init__(runtime.output_coordinator)
         self._runtime = runtime
         self._output = output
         self._attr_unique_id = f"ihc_output_{output.id}"
+        if is_outlet:
+            self._attr_device_class = SwitchDeviceClass.OUTLET
         if not main_entity:
             self._attr_name = output.name
         self._attr_device_info = DeviceInfo(
