@@ -68,16 +68,27 @@ def create_controller(url: str, username: str, password: str) -> IHCController:
     """
     controller = IHCController(url, username, password)
     connection = controller.client.connection
-    adapter = HTTPAdapter(
-        max_retries=0,
-        pool_connections=1,
-        pool_maxsize=8,
-        pool_block=True,
-    )
-    connection.session.mount("http://", adapter)
     if url.startswith("https://"):
-        connection.session.mount("https://", adapter)
+        connection.session.mount(
+            "https://",
+            HTTPAdapter(
+                max_retries=0,
+                pool_connections=1,
+                pool_maxsize=8,
+                pool_block=True,
+            ),
+        )
         connection.cert_verify = lambda: False
+    else:
+        connection.session.mount(
+            "http://",
+            HTTPAdapter(
+                max_retries=0,
+                pool_connections=1,
+                pool_maxsize=8,
+                pool_block=True,
+            ),
+        )
     return controller
 
 
@@ -97,7 +108,13 @@ def fetch_locations(controller: IHCController) -> tuple[IHCLocation, ...]:
             raise ControllerProjectError
 
         locations = tuple(
-            IHCLocation(id=group.attrib["id"], name=group.attrib.get("name", "").strip())
+            IHCLocation(
+                id=group.attrib["id"],
+                name=(
+                    group.attrib.get("name", "").strip()
+                    or f"Location {group.attrib['id']}"
+                ),
+            )
             for group in groups.findall("./group")
             if group.attrib.get("id")
         )
