@@ -35,6 +35,7 @@ class IHCRunningProject:
     """The active IHC project name and its locations."""
 
     name: str
+    id1: str | None
     id2: str | None
     locations: tuple[IHCLocation, ...]
 
@@ -74,10 +75,9 @@ def controller_url(host: str) -> str:
 def project_entry_title(project: IHCRunningProject, url: str) -> str:
     """Build the config entry title from project identity and host name."""
     hostname = urlsplit(url).hostname or url
-    if not project.name:
-        return hostname
+    name = project.name or f"ID {project.id1 or 'Unknown'}"
     project_id = f" ({project.id2})" if project.id2 else ""
-    return f"{project.name}{project_id} [{hostname}]"
+    return f"{name}{project_id} [{hostname}]"
 
 
 def _format_project_id(raw_id: str | None) -> str | None:
@@ -173,6 +173,7 @@ def fetch_project(controller: IHCController) -> IHCRunningProject:
         raise ControllerProjectError
     return IHCRunningProject(
         name=project_name,
+        id1=_format_project_id(project.attrib.get("id1")),
         id2=_format_project_id(project.attrib.get("id2")),
         locations=locations,
     )
