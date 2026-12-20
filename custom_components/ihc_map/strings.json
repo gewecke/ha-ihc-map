@@ -11,7 +11,7 @@
         }
       },
       "map_locations": {
-        "title": "Map IHC locations to Home Assistant areas",
+        "title": "Location Mapping",
         "description": "IHC location → Map to a Home Assistant area. Choose an area for each location, or leave it unmapped. The project contains {location_count} locations."
       }
     },
@@ -28,7 +28,7 @@
   "options": {
     "step": {
       "init": {
-        "title": "Map IHC locations to Home Assistant areas",
+        "title": "Location Mapping",
         "description": "IHC location → Map to a Home Assistant area. Choose an area for each location, or leave it unmapped. The project contains {location_count} locations."
       }
     },
