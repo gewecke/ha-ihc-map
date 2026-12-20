@@ -13,7 +13,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from . import IHCMapRuntimeData
-from .const import DOMAIN
+from .const import DOMAIN, RELAY_LIGHT_PRODUCT_IDS
 from .controller import IHCOutput
 
 BOOLEAN_OUTPUT_TYPES = {
@@ -37,6 +37,10 @@ async def async_setup_entry(
         if element.kind == "product"
         for output in element.outputs
         if output.resource_type in BOOLEAN_OUTPUT_TYPES
+        and not (
+            output.resource_type == "airlink_relay"
+            and (element.product_identifier or "").lower() in RELAY_LIGHT_PRODUCT_IDS
+        )
     )
 
 
