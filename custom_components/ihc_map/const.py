@@ -33,7 +33,6 @@ BUTTON_PRODUCT_IDS: Final = frozenset(
         "_0x104",
         "_0x105",
         "_0x106",
-        "_0x21000007",
         "_0x21000001",
         "_0x21000002",
         "_0x21000003",
@@ -51,22 +50,55 @@ BUTTON_PRODUCT_IDS: Final = frozenset(
         "_0x2130",
         "_0x2131",
         "_0x2132",
-        "_0x2301",
-        "_0x2302",
-        "_0x2303",
-        "_0x2304",
+        "_0x4303",
+        "_0x4304",
+        "_0x4306",
         "_0x4101",
         "_0x4102",
         "_0x4103",
         "_0x4104",
         "_0x4105",
-        "_0x4106",
         "_0x4404",
         "_0x4406",
-        "_0x4407",
         "_0x4408",
+        "_0x4409",
         "_0x4501",
         "_0x4502",
     }
+)
+
+# Product codes whose discrete inputs are sensor states rather than key presses.
+BINARY_SENSOR_PRODUCT_IDS: Final = frozenset(
+    {
+        "_0x21000004",
+        "_0x2109",
+        "_0x210a",
+        "_0x210b",
+        "_0x210c",
+        "_0x210e",
+        "_0x210f",
+        "_0x210g",
+        "_0x2110",
+        "_0x2111",
+        "_0x2112",
+        "_0x2114",
+        "_0x2115",
+        "_0x4106",
+        "_0x2124",
+        "_0x2125",
+        "_0x2135",
+        "_0x2136",
+        "_0x2138",
+        "_0x2139",
+        "_0x2701",
+        "_0x2705",
+        "_0x2706",
+    }
+)
+
+# Product codes that publish numeric temperature, humidity, and illuminance
+# resources. Calibration settings are excluded when sensor entities are built.
+MEASUREMENT_PRODUCT_IDS: Final = frozenset(
+    {"_0x2124", "_0x2125", "_0x2135", "_0x2136", "_0x2138", "_0x2139"}
 )
 
