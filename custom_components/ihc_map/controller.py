@@ -30,14 +30,21 @@ class IHCLocation:
     name: str
 
 
-def controller_url(host: str, scheme: str) -> str:
-    """Validate the host and return the controller base URL."""
-    cleaned_host = host.strip().strip("/")
-    if scheme not in ("http", "https") or not cleaned_host or "://" in cleaned_host:
+def controller_url(host: str, legacy_scheme: str | None = None) -> str:
+    """Validate a controller URL, supporting the previous separate scheme field."""
+    address = host.strip().rstrip("/")
+    if not address:
+        raise InvalidControllerHost
+
+    if "://" in address:
+        endpoint = address
+    elif legacy_scheme in ("http", "https"):
+        endpoint = f"{legacy_scheme}://{address}"
+    else:
         raise InvalidControllerHost
 
     try:
-        parsed = urlsplit(f"{scheme}://{cleaned_host}")
+        parsed = urlsplit(endpoint)
         # Accessing port validates malformed ports, while rejecting paths and
         # userinfo keeps credentials out of the endpoint URL.
         _ = parsed.port
@@ -45,7 +52,8 @@ def controller_url(host: str, scheme: str) -> str:
         raise InvalidControllerHost from err
 
     if (
-        parsed.hostname is None
+        parsed.scheme not in ("http", "https")
+        or parsed.hostname is None
         or parsed.username is not None
         or parsed.password is not None
         or parsed.path not in ("", "/")
@@ -54,7 +62,7 @@ def controller_url(host: str, scheme: str) -> str:
     ):
         raise InvalidControllerHost
 
-    return f"{scheme}://{parsed.netloc}"
+    return f"{parsed.scheme}://{parsed.netloc}"
 
 
 def create_controller(url: str, username: str, password: str) -> IHCController:
