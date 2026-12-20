@@ -25,7 +25,12 @@ async def async_setup_entry(
     """Set up product outputs that represent lights."""
     runtime: IHCMapRuntimeData = entry.runtime_data
     async_add_entities(
-        light_entity(runtime, element.id, output)
+        light_entity(
+            runtime,
+            element.id,
+            output,
+            main_entity=len(element.outputs) == 1,
+        )
         for location in runtime.project.locations
         for element in location.elements
         if element.kind == "product"
@@ -36,12 +41,18 @@ async def async_setup_entry(
 
 
 def light_entity(
-    runtime: IHCMapRuntimeData, element_id: int, output: IHCOutput
+    runtime: IHCMapRuntimeData,
+    element_id: int,
+    output: IHCOutput,
+    *,
+    main_entity: bool,
 ) -> LightEntity:
     """Create the correct light entity for a product output."""
     if output.resource_type != "airlink_dimming":
-        return IHCProductBinaryLight(runtime, element_id, output)
-    return IHCProductDimmingLight(runtime, element_id, output)
+        return IHCProductBinaryLight(
+            runtime, element_id, output, main_entity=main_entity
+        )
+    return IHCProductDimmingLight(runtime, element_id, output, main_entity=main_entity)
 
 
 class IHCProductDimmingLight(CoordinatorEntity, LightEntity):
@@ -52,14 +63,20 @@ class IHCProductDimmingLight(CoordinatorEntity, LightEntity):
     _attr_supported_color_modes = {ColorMode.BRIGHTNESS}
 
     def __init__(
-        self, runtime: IHCMapRuntimeData, element_id: int, output: IHCOutput
+        self,
+        runtime: IHCMapRuntimeData,
+        element_id: int,
+        output: IHCOutput,
+        *,
+        main_entity: bool,
     ) -> None:
         """Initialize a dimming light."""
         super().__init__(runtime.output_coordinator)
         self._runtime = runtime
         self._output = output
         self._attr_unique_id = f"ihc_output_{output.id}"
-        self._attr_name = output.name
+        if not main_entity:
+            self._attr_name = output.name
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, f"ihc_product_{element_id}")}
         )
@@ -120,14 +137,20 @@ class IHCProductBinaryLight(CoordinatorEntity, LightEntity):
     _attr_supported_color_modes = {ColorMode.ONOFF}
 
     def __init__(
-        self, runtime: IHCMapRuntimeData, element_id: int, output: IHCOutput
+        self,
+        runtime: IHCMapRuntimeData,
+        element_id: int,
+        output: IHCOutput,
+        *,
+        main_entity: bool,
     ) -> None:
         """Initialize an on/off light entity."""
         super().__init__(runtime.output_coordinator)
         self._runtime = runtime
         self._output = output
         self._attr_unique_id = f"ihc_output_{output.id}"
-        self._attr_name = output.name
+        if not main_entity:
+            self._attr_name = output.name
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, f"ihc_product_{element_id}")}
         )
