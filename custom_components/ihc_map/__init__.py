@@ -50,6 +50,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         _LOGGER.debug("IHC controller setup failed", exc_info=err)
         raise ConfigEntryNotReady("Unable to connect to the IHC controller") from err
 
+    title = project.name or entry.data["host"]
+    if entry.title != title:
+        hass.config_entries.async_update_entry(entry, title=title)
+
     entry.runtime_data = IHCMapRuntimeData(controller, project)
     return True
 
