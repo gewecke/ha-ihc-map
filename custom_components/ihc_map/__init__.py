@@ -10,7 +10,6 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryNotReady
 from ihcsdk.ihccontroller import IHCController
 
-from .const import CONF_SCHEME
 from .controller import (
     ControllerAuthenticationError,
     ControllerProjectError,
@@ -38,7 +37,7 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Connect to the configured controller and load its active project."""
     try:
-        url = controller_url(entry.data["host"], entry.data.get(CONF_SCHEME))
+        url = controller_url(entry.data["host"])
         controller, locations = await hass.async_add_executor_job(
             connect_and_fetch_locations,
             url,
