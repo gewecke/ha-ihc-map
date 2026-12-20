@@ -136,11 +136,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         # refresh as a fallback in case the notification channel is interrupted.
         update_interval=timedelta(minutes=5),
     )
+    entry.async_on_unload(output_coordinator.async_shutdown)
     if output_ids:
         await output_coordinator.async_config_entry_first_refresh()
 
         async def async_process_output_change(
-            resource_id: int, value: bool | float | str
+            resource_id: int, value: object
         ) -> None:
             """Publish an SDK notification on Home Assistant's event loop."""
             if not isinstance(value, (bool, int)):
@@ -149,7 +150,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             data[resource_id] = value
             output_coordinator.async_set_updated_data(data)
 
-        def output_changed(resource_id: int, value: bool | float | str) -> None:
+        def output_changed(resource_id: int, value: object) -> None:
             """Forward controller-thread notifications to Home Assistant."""
             hass.add_job(async_process_output_change, resource_id, value)
 
