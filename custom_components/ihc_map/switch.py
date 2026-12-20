@@ -31,7 +31,12 @@ async def async_setup_entry(
     """Set up product Boolean output switches."""
     runtime: IHCMapRuntimeData = entry.runtime_data
     async_add_entities(
-        IHCProductOutputSwitch(runtime, element.id, output)
+        IHCProductOutputSwitch(
+            runtime,
+            element.id,
+            output,
+            main_entity=len(element.outputs) == 1,
+        )
         for location in runtime.project.locations
         for element in location.elements
         if element.kind == "product"
@@ -49,14 +54,20 @@ class IHCProductOutputSwitch(
     _attr_has_entity_name = True
 
     def __init__(
-        self, runtime: IHCMapRuntimeData, element_id: int, output: IHCOutput
+        self,
+        runtime: IHCMapRuntimeData,
+        element_id: int,
+        output: IHCOutput,
+        *,
+        main_entity: bool,
     ) -> None:
         """Initialize an output switch."""
         super().__init__(runtime.output_coordinator)
         self._runtime = runtime
         self._output = output
         self._attr_unique_id = f"ihc_output_{output.id}"
-        self._attr_name = output.name
+        if not main_entity:
+            self._attr_name = output.name
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, f"ihc_product_{element_id}")}
         )
