@@ -132,10 +132,34 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         name=f"{DOMAIN} product outputs",
         config_entry=entry,
         update_method=async_update_outputs,
-        update_interval=timedelta(seconds=15),
+        # Controller notifications update states immediately. Keep a slow
+        # refresh as a fallback in case the notification channel is interrupted.
+        update_interval=timedelta(minutes=5),
     )
     if output_ids:
         await output_coordinator.async_config_entry_first_refresh()
+
+        async def async_process_output_change(
+            resource_id: int, value: bool | float | str
+        ) -> None:
+            """Publish an SDK notification on Home Assistant's event loop."""
+            if not isinstance(value, (bool, int)):
+                return
+            data = dict(output_coordinator.data or {})
+            data[resource_id] = value
+            output_coordinator.async_set_updated_data(data)
+
+        def output_changed(resource_id: int, value: bool | float | str) -> None:
+            """Forward controller-thread notifications to Home Assistant."""
+            hass.add_job(async_process_output_change, resource_id, value)
+
+        for resource_id in output_ids:
+            if not controller.add_notify_event(
+                resource_id, output_changed, delayed=True
+            ):
+                _LOGGER.warning(
+                    "Unable to subscribe to IHC output resource %s", resource_id
+                )
 
     entry.runtime_data = IHCMapRuntimeData(
         controller, project, controller_device.id, output_coordinator
