@@ -14,7 +14,7 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from ihcsdk.ihccontroller import IHCController
 
-from .const import CONF_AREA_MAPPINGS, DOMAIN
+from .const import BUTTON_PRODUCT_IDS, CONF_AREA_MAPPINGS, DOMAIN
 from .controller import (
     ControllerAuthenticationError,
     ControllerProjectError,
@@ -27,6 +27,7 @@ from .coordinator import read_runtime_values
 
 _LOGGER = logging.getLogger(__name__)
 PLATFORMS = [
+    Platform.EVENT,
     Platform.LIGHT,
     Platform.SWITCH,
     Platform.SIREN,
@@ -43,6 +44,7 @@ class IHCMapRuntimeData:
     project: IHCRunningProject
     controller_device_id: str
     output_coordinator: DataUpdateCoordinator[dict[int, bool | int]]
+    input_coordinator: DataUpdateCoordinator[dict[int, bool]]
 
 
 async def async_setup(hass: HomeAssistant, config: dict) -> bool:
@@ -117,6 +119,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         if element.kind == "product"
         for output in element.outputs
     }
+    input_ids = {
+        input_resource.id
+        for location in project.locations
+        for element in location.elements
+        if element.kind == "product"
+        and (element.product_identifier or "").lower() in BUTTON_PRODUCT_IDS
+        for input_resource in element.inputs
+    }
 
     async def async_update_outputs() -> dict[int, bool | int]:
         try:
@@ -137,6 +147,31 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         update_interval=timedelta(minutes=5),
     )
     entry.async_on_unload(output_coordinator.async_shutdown)
+
+    async def async_update_inputs() -> dict[int, bool]:
+        """Read an initial state snapshot for physical button inputs."""
+        try:
+            values = await hass.async_add_executor_job(
+                read_runtime_values, controller, input_ids
+            )
+        except Exception as err:  # noqa: BLE001
+            raise UpdateFailed("Unable to read IHC product inputs") from err
+        return {
+            resource_id: bool(value)
+            for resource_id, value in values.items()
+            if isinstance(value, bool) or value in (0, 1)
+        }
+
+    input_coordinator = DataUpdateCoordinator(
+        hass,
+        _LOGGER,
+        name=f"{DOMAIN} product inputs",
+        config_entry=entry,
+        update_method=async_update_inputs,
+    )
+    entry.async_on_unload(input_coordinator.async_shutdown)
+    if input_ids:
+        await input_coordinator.async_config_entry_first_refresh()
     if output_ids:
         await output_coordinator.async_config_entry_first_refresh()
 
@@ -163,9 +198,35 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 )
 
     entry.runtime_data = IHCMapRuntimeData(
-        controller, project, controller_device.id, output_coordinator
+        controller,
+        project,
+        controller_device.id,
+        output_coordinator,
+        input_coordinator,
     )
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+
+    def input_changed(resource_id: int, value: object) -> None:
+        """Forward controller-thread button changes to Home Assistant."""
+        if isinstance(value, bool):
+            current_value = value
+        elif isinstance(value, int) and value in (0, 1):
+            current_value = bool(value)
+        else:
+            return
+
+        async def async_process_input_change() -> None:
+            data = dict(input_coordinator.data or {})
+            data[resource_id] = current_value
+            input_coordinator.async_set_updated_data(data)
+
+        hass.add_job(async_process_input_change)
+
+    for resource_id in input_ids:
+        if not controller.add_notify_event(resource_id, input_changed, delayed=True):
+            _LOGGER.warning(
+                "Unable to subscribe to IHC button input resource %s", resource_id
+            )
     return True
 
 
