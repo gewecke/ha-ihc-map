@@ -231,7 +231,7 @@ def _parse_location(group: ElementTree.Element) -> IHCLocation:
                 name = node.attrib.get("master_name", "").strip()
             if not name:
                 if kind == "function_block":
-                    name = f"Unknown Function Block ({element_id})"
+                    name = f"Unknown ({element_id})"
                 else:
                     name = product_model(product_identifier) or (
                         f"Unknown Product ({product_identifier or element_id})"
