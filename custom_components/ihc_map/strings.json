@@ -3,10 +3,9 @@
     "step": {
       "user": {
         "title": "Connect to an IHC controller",
-        "description": "Enter the controller host and login. HTTPS encrypts traffic but does not validate the controller's self-signed certificate.",
+        "description": "Enter a complete controller URL beginning with http:// or https://, plus the login. HTTPS encrypts traffic but does not validate the controller's self-signed certificate.",
         "data": {
-          "host": "Host or IP address (include a non-default port if needed)",
-          "scheme": "Connection protocol",
+          "host": "Controller URL (for example, http://192.168.4.11:8080)",
           "username": "Username",
           "password": "Password"
         }
@@ -17,7 +16,7 @@
       }
     },
     "error": {
-      "invalid_host": "Enter a host name or IP address, with an optional port and no URL path.",
+      "invalid_host": "Enter a controller URL beginning with http:// or https://, with an optional port and no URL path.",
       "invalid_auth": "The controller rejected the username or password.",
       "invalid_project": "The controller did not return a readable project with locations.",
       "cannot_connect": "Could not connect to the controller or read its project."
