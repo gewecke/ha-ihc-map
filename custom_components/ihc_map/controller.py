@@ -210,9 +210,9 @@ def _parse_location(group: ElementTree.Element) -> IHCLocation:
                 kind = "function_block"
                 product_identifier = None
                 model = (
-                    node.attrib.get("master_type", "").strip()
-                    or node.attrib.get("master_name", "").strip()
-                    or "Function block"
+                    node.attrib.get("master_name", "").strip()
+                    or node.attrib.get("master_type", "").strip()
+                    or "Unknown Type"
                 )
             elif node.tag.startswith("product_"):
                 kind = "product"
@@ -227,8 +227,6 @@ def _parse_location(group: ElementTree.Element) -> IHCLocation:
                 continue
 
             name = node.attrib.get("name", "").strip()
-            if kind == "function_block" and not name:
-                name = node.attrib.get("master_name", "").strip()
             if not name:
                 if kind == "function_block":
                     name = f"Unknown ({element_id})"
