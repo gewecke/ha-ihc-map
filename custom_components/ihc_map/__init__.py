@@ -82,7 +82,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 manufacturer="IHC Map",
                 model=element.model,
                 model_id=element.product_identifier,
-                name=f"{location.name} / {element.name}",
+                name=f"[{location.name}] {element.name}",
                 via_device_id=controller_device.id,
             )
             if element_device.area_id != area_id:
