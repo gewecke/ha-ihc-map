@@ -93,17 +93,21 @@ The current concept separates entities into these groups:
 - **Configuration**: user-adjustable project or function-block settings.
 - **Diagnostics**: internal variables and connection/project health.
 
-Momentary inputs need an explicit model. A press/release pair may be better
-represented as events or a button than as a persistent switch. The exact
-mapping should follow the IHC product and function-block semantics.
+Known button products expose each Boolean input as a Home Assistant button
+event entity. A transition to on emits `press_start`; a transition to off emits
+`press_end`. The event entity uses `ihc_input_<resource-id>` as its stable
+identity. Product codes select which products have button semantics; sensor
+products and function-block inputs remain outside this mapping until their
+stateful behavior is implemented.
 
 ## Identity and area mapping
 
 - Use stable IHC resource IDs for entity identity while the resource exists.
 - Product and function-block device identifiers use their element resource ID
   (`ihc_product_<id>` and `ihc_functionblock_<id>`). Product output entity
-  identifiers use the output resource ID (`ihc_output_<id>`), formatted as a
-  decimal integer.
+  identifiers use the output resource ID (`ihc_output_<id>`), and button event
+  identifiers use the input resource ID (`ihc_input_<id>`), both formatted as
+  decimal integers.
 - Treat IHC locations as the source for Home Assistant area assignments.
 - Keep the mapping configurable and stored with the config entry, rather than
   changing the controller project.
