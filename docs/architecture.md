@@ -111,9 +111,10 @@ mapping should follow the IHC product and function-block semantics.
   element in that project location.
 - HA's native device model cannot nest child devices. Use the controller as
   the hub, register each project element as a device linked to that controller,
-  and use the mapped area plus a `[Location] Element` display name to retain
-  the project location in HA's device list. Keep the instance name as the
-  device name. Prefix a function block's model/type field with
+  and use the mapped area to retain the project location in HA. For product
+  device names, use the IHC `position` (Placement) field, falling back to the
+  IHC `name` field when placement is empty. Keep the function block's instance
+  name as its device name. Prefix its model/type field with
   `Function Block: <master_name>` and use `master_type` when `master_name` is
   absent.
 
