@@ -1,15 +1,60 @@
 # Initial architecture notes
 
-These notes record the integration's current direction. They are not a final protocol or entity specification.
+These notes record the first milestone and the design constraints learned from
+HCS and Home Assistant's existing IHC client. The initial connection and area
+mapping code is present; controller testing and entity behavior remain later
+steps.
+
+## First milestone requirements
+
+1. The setup flow accepts controller host, HTTP/HTTPS selection, username, and
+   password.
+2. One authenticated controller client owns one reusable HTTP session and
+   connection pool for the config entry. Operations must not construct a new
+   client per location or entity.
+3. HTTPS encrypts traffic but disables certificate-chain and hostname
+   verification for the configured controller, because IHC controllers use
+   self-signed certificates. HTTP is also supported as an explicit choice; do
+   not silently downgrade HTTPS after a failure.
+4. Authenticate, wait for the controller to be ready, and download the active
+   project. Prefer segmented project download to reduce controller load.
+5. Read the direct `group` children under the project `groups` element as IHC
+   locations. Retain each location's project ID and display name.
+6. Present the discovered locations in setup and let the user map each one to
+   an existing Home Assistant area. Persist mappings by IHC location ID, not
+   by display name, so renames do not discard them.
+
+## HCS and existing Home Assistant findings
+
+- HCS keeps controller communication behind a single controller client and
+  connection manager. Its project download uses controller project revision
+  information and segmented reads.
+- The existing Home Assistant integration uses the `ihcsdk` controller
+  wrapper. Its controller wrapper owns one `IHCSoapClient`, which owns one
+  `requests.Session`; project download and later operations use that session.
+- The SDK's HTTPS implementation pins a bundled certificate. The IHC Map
+  integration therefore needs a controller-scoped TLS adapter that accepts
+  the configured controller's self-signed certificate while retaining the
+  SDK's session and pool.
+- A `requests.Session` is a pool, not a guarantee of exactly one TCP socket.
+  Concurrent operations such as a future long poll may use more than one
+  socket while still sharing one authenticated client and pool.
+- HCS's project parser identifies locations at
+  `utcs_project/groups/group`, retaining each group's `id` and `name`.
 
 ## Data path
 
 1. Connect to an IHC controller and read the active project and runtime values.
-2. Normalize project locations, products, function blocks, and resources into an integration-owned model.
+2. Normalize project locations, products, function blocks, and resources into
+   an integration-owned model.
 3. Associate IHC locations with Home Assistant areas.
-4. Build entities from the normalized model and route supported control operations back to the controller.
+4. Build entities from the normalized model and route supported control
+   operations back to the controller.
 
-The Home Assistant integration should depend on a small controller client interface. Controller communication and project parsing should stay behind that interface so they can be developed and checked independently from entity behavior.
+The Home Assistant integration should keep controller operations behind a
+small client interface. Controller communication and project parsing should
+stay behind that interface so they can be developed independently from entity
+behavior.
 
 ## Entity organization
 
@@ -20,30 +65,37 @@ The current concept separates entities into these groups:
 - **Configuration**: user-adjustable project or function-block settings.
 - **Diagnostics**: internal variables and connection/project health.
 
-Momentary inputs need an explicit model. A press/release pair may be better represented as events or a button than as a persistent switch. The exact mapping should follow the IHC product and function-block semantics.
+Momentary inputs need an explicit model. A press/release pair may be better
+represented as events or a button than as a persistent switch. The exact
+mapping should follow the IHC product and function-block semantics.
 
 ## Identity and area mapping
 
 - Use stable IHC resource IDs for entity identity while the resource exists.
-- Treat IHC locations as the source for suggested Home Assistant area assignments.
-- Keep the mapping configurable and stored with the config entry, rather than changing the controller project.
-- Reconcile renamed locations and resources without changing entity IDs when their underlying IHC IDs remain stable.
+- Treat IHC locations as the source for Home Assistant area assignments.
+- Keep the mapping configurable and stored with the config entry, rather than
+  changing the controller project.
+- Reconcile renamed locations and resources without changing entity IDs when
+  their underlying IHC IDs remain stable.
 
-## Open decisions
+## Open decisions after the first milestone
 
-- Controller connection, authentication, and project-download API.
-- Whether to reuse an existing Python IHC client or build a separate library.
 - Project parsing and product/function-block definition source.
 - How resource changes are subscribed to or polled, and at what interval.
 - Entity mapping rules for each supported product and function block.
 - Recovery behavior when a project changes or a resource disappears.
+- How mappings handle newly discovered locations and deleted locations.
 
-## Proposed package shape
+## Current package shape
 
 ```text
 custom_components/ihc_map/
-  __init__.py          # config-entry lifecycle and platform setup
-  config_flow.py       # controller setup and duplicate prevention
+  __init__.py          # config-entry connection lifecycle
+  config_flow.py       # controller setup and area mapping
+  controller.py        # pooled SDK client and project location discovery
+  const.py
+  manifest.json
+  strings.json
   coordinator.py       # project/runtime refresh and update propagation
   models.py            # normalized project and resource types
   mapping.py           # product/function-block to entity descriptions
@@ -58,4 +110,5 @@ custom_components/ihc_map/
   strings.json
 ```
 
-The platform list should follow the entity types supported by the real product mapping. Avoid creating a platform merely because it appears in this sketch.
+The platform list should follow the entity types supported by the real product
+mapping. Avoid creating a platform merely because it appears in this sketch.
