@@ -31,6 +31,9 @@ steps.
 8. Register the controller as the hub device. Register each product and
    function block as a device linked to that controller, and assign it to the
    HA area mapped from its IHC location.
+9. Create output entities for product resources. Boolean product outputs map to
+   switches; light-level outputs map to dimmable lights. Use decimal IHC
+   resource IDs in stable entity unique IDs.
 
 ## HCS and existing Home Assistant findings
 
@@ -94,6 +97,10 @@ mapping should follow the IHC product and function-block semantics.
 ## Identity and area mapping
 
 - Use stable IHC resource IDs for entity identity while the resource exists.
+- Product and function-block device identifiers use their element resource ID
+  (`ihc_product_<id>` and `ihc_functionblock_<id>`). Product output entity
+  identifiers use the output resource ID (`ihc_output_<id>`), formatted as a
+  decimal integer.
 - Treat IHC locations as the source for Home Assistant area assignments.
 - Keep the mapping configurable and stored with the config entry, rather than
   changing the controller project.
