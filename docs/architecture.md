@@ -52,6 +52,10 @@ steps.
 - IHC products and function blocks are declared inside their project location
   groups. Products use `product_*` elements and function blocks use
   `functionblock`; both expose a project `id` and display `name`.
+- Product `product_identifier` values are matched against the English HCS
+  product catalogue. Duplicate HCS IDs use the user-selected generic name.
+  Unknown products display as `Unknown Product (<product_identifier>)`; the
+  raw product identifier remains the HA device model ID.
 - The active project's display name is stored in
   `utcs_project/project_info/@description`, and its ID2 is the root `id2`
   attribute. HCS formats valid IDs as eight uppercase hexadecimal digits.
