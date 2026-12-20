@@ -25,14 +25,24 @@ class ControllerProjectError(Exception):
 
 
 @dataclass(frozen=True, slots=True)
+class IHCOutput:
+    """An output resource exposed by a product."""
+
+    id: int
+    name: str
+    resource_type: str
+
+
+@dataclass(frozen=True, slots=True)
 class IHCElement:
     """A product or function block declared in one IHC location."""
 
-    id: str
+    id: int
     name: str
     kind: str
     model: str
     product_identifier: str | None = None
+    outputs: tuple[IHCOutput, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -202,8 +212,12 @@ def _parse_location(group: ElementTree.Element) -> IHCLocation:
             if node.tag == "group":
                 continue
 
-            element_id = node.attrib.get("id", "").strip()
-            if not element_id:
+            if node.tag != "functionblock" and not node.tag.startswith("product_"):
+                visit(node)
+                continue
+
+            element_id = _resource_id(node.attrib.get("id", ""))
+            if element_id is None:
                 continue
 
             if node.tag == "functionblock":
@@ -222,10 +236,6 @@ def _parse_location(group: ElementTree.Element) -> IHCLocation:
                 model = product_model(product_identifier) or (
                     f"Unknown Product ({product_identifier or element_id})"
                 )
-            else:
-                visit(node)
-                continue
-
             name = node.attrib.get("name", "").strip()
             if not name:
                 if kind == "function_block":
@@ -234,6 +244,29 @@ def _parse_location(group: ElementTree.Element) -> IHCLocation:
                     name = product_model(product_identifier) or (
                         f"Unknown Product ({product_identifier or element_id})"
                     )
+            outputs = (
+                tuple(
+                    IHCOutput(
+                        id=resource_id,
+                        name=resource.attrib.get("name", "").strip()
+                        or resource.tag,
+                        resource_type=resource.tag,
+                    )
+                    for resource in node.iter()
+                    if resource is not node
+                    and resource.tag
+                    in {
+                        "dataline_output",
+                        "airlink_relay",
+                        "airlink_dimming",
+                        "light_indication",
+                    }
+                    and (resource_id := _resource_id(resource.attrib.get("id", "")))
+                    is not None
+                )
+                if kind == "product"
+                else ()
+            )
             elements.append(
                 IHCElement(
                     id=element_id,
@@ -241,6 +274,7 @@ def _parse_location(group: ElementTree.Element) -> IHCLocation:
                     kind=kind,
                     model=model,
                     product_identifier=product_identifier,
+                    outputs=outputs,
                 )
             )
 
@@ -250,6 +284,21 @@ def _parse_location(group: ElementTree.Element) -> IHCLocation:
         name=group.attrib.get("name", "").strip() or f"Location {location_id}",
         elements=tuple(elements),
     )
+
+
+def _resource_id(raw_id: str) -> int | None:
+    """Convert an IHC resource ID to its canonical decimal integer value."""
+    value = raw_id.strip().lower()
+    try:
+        if value.startswith("_0x"):
+            parsed = int(value[3:], 16)
+        elif value.startswith("0x"):
+            parsed = int(value[2:], 16)
+        else:
+            parsed = int(value, 10)
+    except ValueError:
+        return None
+    return parsed if 0 <= parsed <= 0xFFFFFFFF else None
 
 
 def connect_and_fetch_project(
