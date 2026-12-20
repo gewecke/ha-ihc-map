@@ -22,8 +22,10 @@ live Home Assistant instance against an IHC controller:
 The integration downloads the running project, discovers its locations,
 products, and function blocks, and lets the user map locations to Home
 Assistant areas. Discovered products and function blocks are registered as
-devices linked to their controller and assigned to the mapped area. Entity
-creation is the next milestone.
+devices linked to their controller and assigned to the mapped area. Known
+products use the selected English name from the HCS catalogue, with the IHC
+product ID retained as the device model ID. Entity creation is the next
+milestone.
 
 ## Planned capabilities
 
