@@ -11,7 +11,7 @@ from homeassistant.const import CONF_HOST, CONF_PASSWORD, CONF_USERNAME
 from homeassistant.core import callback
 from homeassistant.helpers import area_registry, selector
 
-from .const import CONF_AREA_MAPPINGS, CONF_SCHEME, DOMAIN
+from .const import CONF_AREA_MAPPINGS, DOMAIN
 from .controller import (
     ControllerAuthenticationError,
     ControllerProjectError,
@@ -150,10 +150,7 @@ class IHCMapOptionsFlow(config_entries.OptionsFlow):
 
         errors: dict[str, str] = {}
         try:
-            url = controller_url(
-                self.config_entry.data[CONF_HOST],
-                self.config_entry.data.get(CONF_SCHEME),
-            )
+            url = controller_url(self.config_entry.data[CONF_HOST])
             controller, self._locations = await self.hass.async_add_executor_job(
                 connect_and_fetch_locations,
                 url,
