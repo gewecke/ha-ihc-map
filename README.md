@@ -9,7 +9,7 @@ products and function blocks.
 
 The first milestone is controller setup and room mapping:
 
-- Configure a controller host, HTTP or HTTPS, username, and password.
+- Configure a controller URL (HTTP or HTTPS), username, and password.
 - Keep one authenticated IHC client and one pooled HTTP session per controller.
 - Accept the controller's self-signed certificate for that configured endpoint.
 - Download the active project and identify its IHC locations.
