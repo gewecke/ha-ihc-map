@@ -1,11 +1,11 @@
 # IHC Map
 
 IHC Map is a Home Assistant custom integration for exposing the structure and
-runtime state of an LK IHC installation in Home Assistant. The planned model
-maps IHC locations to Home Assistant areas and creates entities from IHC
-products and function blocks.
+runtime state of an LK IHC installation in Home Assistant. It maps IHC
+locations to Home Assistant areas and discovers IHC products and function
+blocks from the running project.
 
-## First milestone: complete
+## Controller and project discovery
 
 Controller setup and location mapping have been implemented and verified in a
 live Home Assistant instance against an IHC controller:
@@ -15,10 +15,15 @@ live Home Assistant instance against an IHC controller:
 - Accept the controller's self-signed certificate for that configured endpoint.
 - Download the active project and identify its IHC locations.
 - Map IHC location IDs to existing Home Assistant areas.
+- Discover each location's products and function blocks.
+- Register discovered elements as devices linked to their IHC controller and
+  assign them to their mapped Home Assistant area.
 
-The integration downloads the running project, discovers its locations, and
-lets the user map them to Home Assistant areas. Entity creation is the next
-milestone.
+The integration downloads the running project, discovers its locations,
+products, and function blocks, and lets the user map locations to Home
+Assistant areas. Discovered products and function blocks are registered as
+devices linked to their controller and assigned to the mapped area. Entity
+creation is the next milestone.
 
 ## Planned capabilities
 
@@ -38,7 +43,7 @@ Home Assistant's custom integration layout.
 
 ## Project status
 
-Controller connection and location mapping are complete. Entity creation is
-not implemented yet. The public repository can be installed as a custom
-integration through Home Assistant's Marketplace/HACS; a versioned release
-has not yet been published.
+Controller connection, location mapping, and project element discovery are
+implemented. Entity creation is not implemented yet. The public repository can
+be installed as a custom integration through Home Assistant's Marketplace/HACS;
+a versioned release has not yet been published.
