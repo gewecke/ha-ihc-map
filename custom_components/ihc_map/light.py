@@ -13,7 +13,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from . import IHCMapRuntimeData
-from .const import BINARY_LIGHT_PRODUCT_IDS, DOMAIN
+from .const import DOMAIN, LIGHT_PRODUCT_IDS
 from .controller import IHCOutput
 
 
@@ -29,12 +29,8 @@ async def async_setup_entry(
         for location in runtime.project.locations
         for element in location.elements
         if element.kind == "product"
+        and (element.product_identifier or "").lower() in LIGHT_PRODUCT_IDS
         for output in element.outputs
-        if output.resource_type == "airlink_dimming"
-        or (
-            output.resource_type in {"dataline_output", "airlink_relay"}
-            and (element.product_identifier or "").lower() in BINARY_LIGHT_PRODUCT_IDS
-        )
     )
 
 
@@ -42,7 +38,7 @@ def light_entity(
     runtime: IHCMapRuntimeData, element_id: int, output: IHCOutput
 ) -> LightEntity:
     """Create the correct light entity for a product output."""
-    if output.resource_type in {"dataline_output", "airlink_relay"}:
+    if output.resource_type != "airlink_dimming":
         return IHCProductBinaryLight(runtime, element_id, output)
     return IHCProductDimmingLight(runtime, element_id, output)
 
