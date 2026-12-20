@@ -31,9 +31,12 @@ steps.
 8. Register the controller as the hub device. Register each product and
    function block as a device linked to that controller, and assign it to the
    HA area mapped from its IHC location.
-9. Create output entities for product resources. Boolean product outputs map to
-   switches; light-level outputs map to dimmable lights. Use decimal IHC
-   resource IDs in stable entity unique IDs.
+9. Create output entities for product resources. Use the IHC product code to
+   choose the Home Assistant entity domain and applicable device class. Socket
+   products are outlet switches, lamp and dimmer products are lights, sounders
+   are sirens, solenoid valves are valves, and fan products are fans. Other
+   Boolean outputs remain generic switches. Use decimal IHC resource IDs in
+   stable entity unique IDs.
 
 ## HCS and existing Home Assistant findings
 
