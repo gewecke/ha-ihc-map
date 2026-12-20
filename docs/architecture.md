@@ -131,6 +131,8 @@ mapping should follow the IHC product and function-block semantics.
 
 ## Later-stage TODOs
 
+- Review product `_0x2207` (D/A converter with binary output) and decide whether
+  its output should also be represented as a Home Assistant number entity.
 - Revisit the HCS communication implementation as a reference, and consider an
   HCS-inspired Python client or an `ihcsdk` fork only if we encounter concrete
   problems with the current SDK. Examples include persistent notification
