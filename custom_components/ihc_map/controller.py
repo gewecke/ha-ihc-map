@@ -23,11 +23,22 @@ class ControllerProjectError(Exception):
 
 
 @dataclass(frozen=True, slots=True)
+class IHCElement:
+    """A product or function block declared in one IHC location."""
+
+    id: str
+    name: str
+    kind: str
+    model: str
+
+
+@dataclass(frozen=True, slots=True)
 class IHCLocation:
     """A location declared at the root of the IHC project."""
 
     id: str
     name: str
+    elements: tuple[IHCElement, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -160,13 +171,7 @@ def fetch_project(controller: IHCController) -> IHCRunningProject:
         )
 
         locations = tuple(
-            IHCLocation(
-                id=group.attrib["id"],
-                name=(
-                    group.attrib.get("name", "").strip()
-                    or f"Location {group.attrib['id']}"
-                ),
-            )
+            _parse_location(group)
             for group in groups.findall("./group")
             if group.attrib.get("id")
         )
@@ -180,6 +185,52 @@ def fetch_project(controller: IHCController) -> IHCRunningProject:
         id1=_format_project_id(project.attrib.get("id1")),
         id2=_format_project_id(project.attrib.get("id2")),
         locations=locations,
+    )
+
+
+def _parse_location(group: ElementTree.Element) -> IHCLocation:
+    """Read products and function blocks assigned to one project location."""
+    location_id = group.attrib["id"]
+    elements: list[IHCElement] = []
+
+    def visit(parent: ElementTree.Element) -> None:
+        for node in parent:
+            # A nested group is a separate location and owns its own elements.
+            if node.tag == "group":
+                continue
+
+            if node.tag == "functionblock":
+                kind = "function_block"
+                model = (
+                    node.attrib.get("master_type", "").strip()
+                    or node.attrib.get("master_name", "").strip()
+                    or "Function block"
+                )
+            elif node.tag.startswith("product_"):
+                kind = "product"
+                model = (
+                    node.attrib.get("product_identifier", "").strip().lstrip("_")
+                    or node.tag.removeprefix("product_")
+                )
+            else:
+                visit(node)
+                continue
+
+            element_id = node.attrib.get("id", "").strip()
+            if not element_id:
+                continue
+            name = node.attrib.get("name", "").strip() or (
+                f"{kind.replace('_', ' ').title()} {element_id}"
+            )
+            elements.append(
+                IHCElement(id=element_id, name=name, kind=kind, model=model)
+            )
+
+    visit(group)
+    return IHCLocation(
+        id=location_id,
+        name=group.attrib.get("name", "").strip() or f"Location {location_id}",
+        elements=tuple(elements),
     )
 
 
