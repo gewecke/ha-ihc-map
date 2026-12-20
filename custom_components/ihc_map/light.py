@@ -1,0 +1,97 @@
+"""Light level output entities for IHC products."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from homeassistant.components.light import ColorMode, LightEntity
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers.entity import DeviceInfo
+from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.update_coordinator import CoordinatorEntity
+
+from . import IHCMapRuntimeData
+from .const import DOMAIN
+from .controller import IHCOutput
+
+
+async def async_setup_entry(
+    hass: HomeAssistant,
+    entry: ConfigEntry,
+    async_add_entities: AddEntitiesCallback,
+) -> None:
+    """Set up product light level outputs."""
+    runtime: IHCMapRuntimeData = entry.runtime_data
+    async_add_entities(
+        IHCProductDimmingLight(runtime, element.id, output)
+        for location in runtime.project.locations
+        for element in location.elements
+        if element.kind == "product"
+        for output in element.outputs
+        if output.resource_type == "airlink_dimming"
+    )
+
+
+class IHCProductDimmingLight(CoordinatorEntity, LightEntity):
+    """An IHC product output with a 0–100 light level."""
+
+    _attr_has_entity_name = True
+    _attr_color_mode = ColorMode.BRIGHTNESS
+    _attr_supported_color_modes = {ColorMode.BRIGHTNESS}
+
+    def __init__(
+        self, runtime: IHCMapRuntimeData, element_id: int, output: IHCOutput
+    ) -> None:
+        """Initialize a dimming light."""
+        super().__init__(runtime.output_coordinator)
+        self._runtime = runtime
+        self._output = output
+        self._attr_unique_id = f"ihc_output_{output.id}"
+        self._attr_name = output.name
+        self._attr_device_info = DeviceInfo(
+            identifiers={(DOMAIN, f"ihc_product_{element_id}")}
+        )
+
+    @property
+    def available(self) -> bool:
+        """Return whether the output was read successfully."""
+        return super().available and self._output.id in self.coordinator.data
+
+    @property
+    def brightness(self) -> int:
+        """Return the IHC 0–100 level as Home Assistant's 0–255 value."""
+        value = self.coordinator.data.get(self._output.id, 0)
+        if not isinstance(value, int):
+            return 0
+        return max(0, min(255, round(value * 255 / 100)))
+
+    @property
+    def is_on(self) -> bool:
+        """Return whether the light level is above zero."""
+        return self.brightness > 0
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        """Set the output to the requested level or full brightness."""
+        brightness = kwargs.get("brightness", self.brightness or 255)
+        value = max(0, min(100, round(brightness * 100 / 255)))
+        success = await self.hass.async_add_executor_job(
+            self._runtime.controller.set_runtime_value_int, self._output.id, value
+        )
+        if not success:
+            raise HomeAssistantError(
+                f"Unable to set IHC light level {self._output.id}"
+            )
+        await self.coordinator.async_request_refresh()
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        """Set the output to zero."""
+        success = await self.hass.async_add_executor_job(
+            self._runtime.controller.set_runtime_value_int, self._output.id, 0
+        )
+        if not success:
+            raise HomeAssistantError(
+                f"Unable to turn off IHC light level {self._output.id}"
+            )
+        await self.coordinator.async_request_refresh()

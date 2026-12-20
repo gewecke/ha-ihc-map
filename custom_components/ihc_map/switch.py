@@ -1,0 +1,93 @@
+"""Boolean output entities for IHC products."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from homeassistant.components.switch import SwitchEntity
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers.entity import DeviceInfo
+from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.update_coordinator import CoordinatorEntity
+
+from . import IHCMapRuntimeData
+from .const import DOMAIN
+from .controller import IHCOutput
+
+BOOLEAN_OUTPUT_TYPES = {
+    "dataline_output",
+    "airlink_relay",
+    "light_indication",
+}
+
+
+async def async_setup_entry(
+    hass: HomeAssistant,
+    entry: ConfigEntry,
+    async_add_entities: AddEntitiesCallback,
+) -> None:
+    """Set up product Boolean output switches."""
+    runtime: IHCMapRuntimeData = entry.runtime_data
+    async_add_entities(
+        IHCProductOutputSwitch(runtime, element.id, output)
+        for location in runtime.project.locations
+        for element in location.elements
+        if element.kind == "product"
+        for output in element.outputs
+        if output.resource_type in BOOLEAN_OUTPUT_TYPES
+    )
+
+
+class IHCProductOutputSwitch(
+    CoordinatorEntity, SwitchEntity
+):
+    """A Boolean IHC product output."""
+
+    _attr_has_entity_name = True
+
+    def __init__(
+        self, runtime: IHCMapRuntimeData, element_id: int, output: IHCOutput
+    ) -> None:
+        """Initialize an output switch."""
+        super().__init__(runtime.output_coordinator)
+        self._runtime = runtime
+        self._output = output
+        self._attr_unique_id = f"ihc_output_{output.id}"
+        self._attr_name = output.name
+        self._attr_device_info = DeviceInfo(
+            identifiers={(DOMAIN, f"ihc_product_{element_id}")}
+        )
+
+    @property
+    def available(self) -> bool:
+        """Return whether the output was read successfully."""
+        return super().available and self._output.id in self.coordinator.data
+
+    @property
+    def is_on(self) -> bool:
+        """Return the output's current Boolean value."""
+        return bool(self.coordinator.data.get(self._output.id, False))
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        """Turn the IHC output on."""
+        success = await self.hass.async_add_executor_job(
+            self._runtime.controller.set_runtime_value_bool, self._output.id, True
+        )
+        if not success:
+            raise HomeAssistantError(
+                f"Unable to turn on IHC output {self._output.id}"
+            )
+        await self.coordinator.async_request_refresh()
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        """Turn the IHC output off."""
+        success = await self.hass.async_add_executor_job(
+            self._runtime.controller.set_runtime_value_bool, self._output.id, False
+        )
+        if not success:
+            raise HomeAssistantError(
+                f"Unable to turn off IHC output {self._output.id}"
+            )
+        await self.coordinator.async_request_refresh()

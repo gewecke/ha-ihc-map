@@ -4,11 +4,14 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
+from datetime import timedelta
 
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryNotReady
 from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from ihcsdk.ihccontroller import IHCController
 
 from .const import CONF_AREA_MAPPINGS, DOMAIN
@@ -20,8 +23,10 @@ from .controller import (
     controller_url,
     project_entry_title,
 )
+from .coordinator import read_runtime_values
 
 _LOGGER = logging.getLogger(__name__)
+PLATFORMS = [Platform.LIGHT, Platform.SWITCH]
 
 
 @dataclass(slots=True)
@@ -31,6 +36,7 @@ class IHCMapRuntimeData:
     controller: IHCController
     project: IHCRunningProject
     controller_device_id: str
+    output_coordinator: DataUpdateCoordinator[dict[int, bool | int]]
 
 
 async def async_setup(hass: HomeAssistant, config: dict) -> bool:
@@ -71,6 +77,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     for location in project.locations:
         area_id = area_mappings.get(location.id)
         for element in location.elements:
+            device_kind = (
+                "functionblock" if element.kind == "function_block" else "product"
+            )
             element_model = (
                 f"Function Block: {element.model}"
                 if element.kind == "function_block"
@@ -81,7 +90,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 identifiers={
                     (
                         DOMAIN,
-                        f"element_{location.id}_{element.kind}_{element.id.lower()}",
+                        f"ihc_{device_kind}_{element.id}",
                     )
                 },
                 manufacturer="IHC Map",
@@ -95,13 +104,43 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                     element_device.id, area_id=area_id
                 )
 
-    entry.runtime_data = IHCMapRuntimeData(
-        controller, project, controller_device.id
+    output_ids = {
+        output.id
+        for location in project.locations
+        for element in location.elements
+        if element.kind == "product"
+        for output in element.outputs
+    }
+
+    async def async_update_outputs() -> dict[int, bool | int]:
+        try:
+            return await hass.async_add_executor_job(
+                read_runtime_values, controller, output_ids
+            )
+        except Exception as err:  # noqa: BLE001
+            raise UpdateFailed("Unable to read IHC product outputs") from err
+
+    output_coordinator = DataUpdateCoordinator(
+        hass,
+        _LOGGER,
+        name=f"{DOMAIN} product outputs",
+        config_entry=entry,
+        update_method=async_update_outputs,
+        update_interval=timedelta(seconds=15),
     )
+    if output_ids:
+        await output_coordinator.async_config_entry_first_refresh()
+
+    entry.runtime_data = IHCMapRuntimeData(
+        controller, project, controller_device.id, output_coordinator
+    )
+    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     return True
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Close the config entry's controller session."""
+    if not await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
+        return False
     await hass.async_add_executor_job(entry.runtime_data.controller.disconnect, 5)
     return True
