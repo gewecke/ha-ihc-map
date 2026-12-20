@@ -81,7 +81,7 @@ def project_entry_title(project: IHCRunningProject, url: str) -> str:
 
 
 def _format_project_id(raw_id: str | None) -> str | None:
-    """Format IHC project IDs like HCS: eight uppercase hexadecimal digits."""
+    """Format valid IHC project IDs as eight uppercase hexadecimal digits."""
     if not raw_id:
         return None
     value = raw_id.strip().lower()
@@ -90,12 +90,16 @@ def _format_project_id(raw_id: str | None) -> str | None:
             parsed = int(value[3:], 16)
         elif value.startswith("0x"):
             parsed = int(value[2:], 16)
+        elif any(character in "abcdef" for character in value):
+            parsed = int(value, 16)
         else:
+            # HCS treats an unprefixed numeric project ID as decimal before
+            # formatting the UInt32 value as uppercase hexadecimal.
             parsed = int(value, 10)
     except ValueError:
-        return raw_id.strip() or None
+        return None
     if not 0 <= parsed <= 0xFFFFFFFF:
-        return raw_id.strip() or None
+        return None
     return f"{parsed:08X}"
 
 
