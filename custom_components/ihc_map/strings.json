@@ -39,7 +39,7 @@
     "step": {
       "init": {
         "title": "Location Mapping",
-        "description": "IHC location → Map to a Home Assistant area. Choose an area for each location, or leave it unmapped. The project contains {location_count} locations."
+        "description": "## Location Mapping\n\nIHC location → Map to a Home Assistant area. Choose an area for each location, or leave it unmapped. The project contains {location_count} locations."
       }
     },
     "error": {
