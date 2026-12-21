@@ -36,6 +36,12 @@ Each entity uses its decimal IHC resource ID in its stable unique ID and is
 attached to the product device and its mapped area. A product's sole output is
 unnamed so Home Assistant can show it as the device's main entity.
 
+Function-block resources are mapped by their resource datatype and direction.
+Boolean inputs are generic switches, Boolean outputs are binary sensors,
+numeric inputs are number controls, and numeric outputs are sensors. Numeric
+temperature, humidity, illuminance, and light-level datatypes supply their
+corresponding units. Function-block entity IDs use the decimal resource ID.
+
 ## Current capabilities and next steps
 
 - Discover IHC locations, products, function blocks, and their resources.
@@ -45,7 +51,7 @@ unnamed so Home Assistant can show it as the device's main entity.
   with separate press and release events and stable resource based entity IDs.
 - Expose supported discrete sensor inputs as binary sensors.
 - Expose product temperature, humidity, and illuminance readings as sensors.
-- Add function-block resource entities.
+- Expose Boolean and numeric function-block inputs and outputs by datatype.
 - Keep configuration and diagnostics separate from ordinary controls.
 
 See [the architecture notes](docs/architecture.md) for the initial design and
