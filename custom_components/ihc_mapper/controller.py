@@ -1,0 +1,583 @@
+"""Controller connection and running-project discovery."""
+
+from __future__ import annotations
+
+import logging
+from collections.abc import Iterator
+from dataclasses import dataclass
+from urllib.parse import urlsplit
+
+from defusedxml import ElementTree
+from ihcsdk.ihccontroller import IHCController
+from requests.adapters import HTTPAdapter
+
+from .const import BUTTON_PRODUCT_IDS
+from .product_catalog import product_model
+
+_LOGGER = logging.getLogger(__name__)
+
+
+class InvalidControllerHost(ValueError):
+    """The supplied host is not a valid IHC controller endpoint."""
+
+
+class ControllerAuthenticationError(Exception):
+    """Authentication with the IHC controller failed."""
+
+
+class ControllerProjectError(Exception):
+    """The running project could not be read or parsed."""
+
+
+@dataclass(frozen=True, slots=True)
+class IHCOutput:
+    """An output resource exposed by a product."""
+
+    id: int
+    name: str
+    resource_type: str
+    linked_resource_ids: tuple[int, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class IHCInput:
+    """An input or measured value resource exposed by a product."""
+
+    id: int
+    name: str
+    resource_type: str
+    linked_resource_ids: tuple[int, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class IHCFunctionBlockResource:
+    """A typed, externally visible function-block resource."""
+
+    id: int
+    name: str
+    resource_type: str
+    direction: str
+    linked: bool = False
+    linked_resource_ids: tuple[int, ...] = ()
+    keypress_input: bool = False
+    linked_only_to_function_block_output: bool = False
+    linked_only_to_function_block_input: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class IHCElement:
+    """A product or function block declared in one IHC location."""
+
+    id: int
+    name: str
+    kind: str
+    model: str
+    product_identifier: str | None = None
+    outputs: tuple[IHCOutput, ...] = ()
+    inputs: tuple[IHCInput, ...] = ()
+    function_block_resources: tuple[IHCFunctionBlockResource, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class IHCLocation:
+    """A location declared at the root of the IHC project."""
+
+    id: str
+    name: str
+    elements: tuple[IHCElement, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class IHCRunningProject:
+    """The active IHC project name and its locations."""
+
+    name: str
+    id1: str | None
+    id2: str | None
+    locations: tuple[IHCLocation, ...]
+
+
+def controller_url(host: str) -> str:
+    """Validate a controller URL with an explicit HTTP or HTTPS scheme."""
+    address = host.strip().rstrip("/")
+    if not address:
+        raise InvalidControllerHost
+
+    if "://" not in address:
+        raise InvalidControllerHost
+    endpoint = address
+
+    try:
+        parsed = urlsplit(endpoint)
+        # Accessing port validates malformed ports, while rejecting paths and
+        # userinfo keeps credentials out of the endpoint URL.
+        _ = parsed.port
+    except ValueError as err:
+        raise InvalidControllerHost from err
+
+    if (
+        parsed.scheme not in ("http", "https")
+        or parsed.hostname is None
+        or parsed.username is not None
+        or parsed.password is not None
+        or parsed.path not in ("", "/")
+        or parsed.query
+        or parsed.fragment
+    ):
+        raise InvalidControllerHost
+
+    return f"{parsed.scheme}://{parsed.netloc}"
+
+
+def project_entry_title(project: IHCRunningProject, url: str) -> str:
+    """Build the config entry title from project identity and host name."""
+    hostname = urlsplit(url).hostname or url
+    name = project.name or f"ID {project.id1 or 'Unknown'}"
+    project_id = f" ({project.id2})" if project.id2 else ""
+    return f"{name}{project_id} [{hostname}]"
+
+
+def _format_project_id(raw_id: str | None) -> str | None:
+    """Format valid IHC project IDs as eight uppercase hexadecimal digits."""
+    if not raw_id:
+        return None
+    value = raw_id.strip().lower()
+    try:
+        if value.startswith("_0x"):
+            parsed = int(value[3:], 16)
+        elif value.startswith("0x"):
+            parsed = int(value[2:], 16)
+        elif any(character in "abcdef" for character in value):
+            parsed = int(value, 16)
+        else:
+            # HCS treats an unprefixed numeric project ID as decimal before
+            # formatting the UInt32 value as uppercase hexadecimal.
+            parsed = int(value, 10)
+    except ValueError:
+        return None
+    if not 0 <= parsed <= 0xFFFFFFFF:
+        return None
+    return f"{parsed:08X}"
+
+
+def create_controller(url: str, username: str, password: str) -> IHCController:
+    """Create one SDK client with one reusable session/pool.
+
+    The SDK's HTTPS connection pins a bundled certificate. IHC controllers use
+    controller-issued certificates, so replace that adapter for this endpoint
+    and explicitly disable certificate-chain and hostname verification for
+    this session. Traffic remains encrypted, but the server identity is not
+    verified by HTTPS.
+    """
+    controller = IHCController(url, username, password)
+    connection = controller.client.connection
+    if url.startswith("https://"):
+        connection.session.mount(
+            "https://",
+            HTTPAdapter(
+                max_retries=0,
+                pool_connections=1,
+                pool_maxsize=8,
+                pool_block=True,
+            ),
+        )
+        connection.cert_verify = lambda: False
+    else:
+        connection.session.mount(
+            "http://",
+            HTTPAdapter(
+                max_retries=0,
+                pool_connections=1,
+                pool_maxsize=8,
+                pool_block=True,
+            ),
+        )
+    return controller
+
+
+def fetch_project(controller: IHCController) -> IHCRunningProject:
+    """Authenticate, download the active project, and read its metadata."""
+    if not controller.authenticate():
+        _LOGGER.warning("IHC controller rejected the configured credentials")
+        raise ControllerAuthenticationError
+
+    try:
+        project_xml = controller.get_project()
+    except Exception:
+        _LOGGER.exception("Failed to download the running IHC project")
+        raise
+    if not project_xml:
+        _LOGGER.error("The IHC controller returned an empty running project")
+        raise ControllerProjectError
+
+    try:
+        project = ElementTree.fromstring(project_xml)
+        groups = project.find("./groups")
+        if groups is None:
+            _LOGGER.error("The running IHC project has no locations group")
+            raise ControllerProjectError
+        project_info = project.find("./project_info")
+        project_name = (
+            project_info.attrib.get("description", "").strip()
+            if project_info is not None
+            else ""
+        )
+
+        keypress_source_ids = _product_keypress_input_ids(project)
+        resource_connections, resources_with_links = _resource_connections(project)
+        function_block_input_ids, function_block_output_ids = (
+            _function_block_resource_ids(project)
+        )
+        locations = tuple(
+            _parse_location(
+                group,
+                keypress_source_ids,
+                resource_connections,
+                resources_with_links,
+                function_block_input_ids,
+                function_block_output_ids,
+            )
+            for group in groups.findall("./group")
+            if group.attrib.get("id")
+        )
+    except ControllerProjectError:
+        raise
+    except Exception as err:
+        _LOGGER.exception("Failed to parse or discover the running IHC project")
+        raise ControllerProjectError from err
+
+    if not locations:
+        _LOGGER.error("The running IHC project contains no locations")
+        raise ControllerProjectError
+    return IHCRunningProject(
+        name=project_name,
+        id1=_format_project_id(project.attrib.get("id1")),
+        id2=_format_project_id(project.attrib.get("id2")),
+        locations=locations,
+    )
+
+
+def _product_keypress_input_ids(project: ElementTree.Element) -> set[int]:
+    """Collect Boolean input resource IDs from known physical button products."""
+    input_tags = {
+        "dataline_input",
+        "airlink_input",
+        "airlink_dimmer_increase",
+        "airlink_dimmer_decrease",
+        "resource_input",
+    }
+    input_ids: set[int] = set()
+    for product in project.iter():
+        if (
+            not product.tag.startswith("product_")
+            or product.attrib.get("product_identifier", "").lower()
+            not in BUTTON_PRODUCT_IDS
+        ):
+            continue
+        for resource in product.iter():
+            if resource.tag not in input_tags:
+                continue
+            resource_id = _resource_id(resource.attrib.get("id", ""))
+            if resource_id is not None:
+                input_ids.add(resource_id)
+    return input_ids
+
+
+def _resource_connections(
+    project: ElementTree.Element,
+) -> tuple[dict[int, set[int]], set[int]]:
+    """Resolve link records to the resources that own them.
+
+    IHC's ``link_to_resource`` and ``link_from_resource`` nodes have their own
+    IDs. Their ``link`` attributes refer to the ID of the corresponding link
+    node, not directly to a resource ID. Resolve those link-node IDs through
+    their parent resources before building resource adjacency.
+    """
+    parents = {child: parent for parent in project.iter() for child in parent}
+    link_owner_by_id: dict[int, int] = {}
+    link_records: list[tuple[int, int]] = []
+    resources_with_links: set[int] = set()
+
+    for link in project.iter():
+        if link.tag not in {"link_to_resource", "link_from_resource"}:
+            continue
+
+        parent = parents.get(link)
+        owner_id = None
+        while parent is not None:
+            if parent.tag.startswith(("resource_", "dataline_", "airlink_")):
+                owner_id = _resource_id(parent.attrib.get("id", ""))
+                if owner_id is not None:
+                    break
+            parent = parents.get(parent)
+        link_id = _resource_id(link.attrib.get("id", ""))
+        target_link_id = _resource_id(link.attrib.get("link", ""))
+        if owner_id is None:
+            continue
+        resources_with_links.add(owner_id)
+        if link_id is None:
+            continue
+        link_owner_by_id[link_id] = owner_id
+        if target_link_id is not None:
+            link_records.append((owner_id, target_link_id))
+
+    connections: dict[int, set[int]] = {}
+    for owner_id, target_link_id in link_records:
+        linked_owner_id = link_owner_by_id.get(target_link_id)
+        if linked_owner_id is None or owner_id == linked_owner_id:
+            continue
+        connections.setdefault(owner_id, set()).add(linked_owner_id)
+        connections.setdefault(linked_owner_id, set()).add(owner_id)
+    return connections, resources_with_links
+
+
+def _function_block_resource_ids(
+    project: ElementTree.Element,
+) -> tuple[set[int], set[int]]:
+    """Collect function-block input and output resource IDs across the project."""
+    input_ids: set[int] = set()
+    output_ids: set[int] = set()
+    for function_block in project.iter("functionblock"):
+        for direction, resource_ids in (
+            ("inputs", input_ids),
+            ("outputs", output_ids),
+        ):
+            group = function_block.find(f"./{direction}")
+            if group is None:
+                continue
+            for resource in group.iter():
+                if resource is group or not resource.tag.startswith("resource_"):
+                    continue
+                resource_id = _resource_id(resource.attrib.get("id", ""))
+                if resource_id is not None:
+                    resource_ids.add(resource_id)
+    return input_ids, output_ids
+
+
+def _parse_location(
+    group: ElementTree.Element,
+    keypress_source_ids: set[int] | None = None,
+    resource_connections: dict[int, set[int]] | None = None,
+    resources_with_links: set[int] | None = None,
+    function_block_input_ids: set[int] | None = None,
+    function_block_output_ids: set[int] | None = None,
+) -> IHCLocation:
+    """Read products and function blocks assigned to one project location."""
+    location_id = group.attrib["id"]
+    elements: list[IHCElement] = []
+    keypress_source_ids = keypress_source_ids or set()
+    resource_connections = resource_connections or {}
+    resources_with_links = resources_with_links or set()
+    function_block_input_ids = function_block_input_ids or set()
+    function_block_output_ids = function_block_output_ids or set()
+
+    def visit(parent: ElementTree.Element) -> None:
+        for node in parent:
+            # A nested group is a separate location and owns its own elements.
+            if node.tag == "group":
+                continue
+
+            if node.tag != "functionblock" and not node.tag.startswith("product_"):
+                visit(node)
+                continue
+
+            element_id = _resource_id(node.attrib.get("id", ""))
+            if element_id is None:
+                continue
+
+            if node.tag == "functionblock":
+                kind = "function_block"
+                product_identifier = None
+                model = (
+                    node.attrib.get("master_name", "").strip()
+                    or node.attrib.get("master_type", "").strip()
+                    or "Unknown Type"
+                )
+            elif node.tag.startswith("product_"):
+                kind = "product"
+                product_identifier = (
+                    node.attrib.get("product_identifier", "").strip() or None
+                )
+                model = product_model(product_identifier) or (
+                    f"Unknown Product ({product_identifier or element_id})"
+                )
+            name = node.attrib.get("name", "").strip()
+            if kind == "product":
+                name = node.attrib.get("position", "").strip() or name
+            if not name:
+                if kind == "function_block":
+                    name = f"Unknown ({element_id})"
+                else:
+                    name = product_model(product_identifier) or (
+                        f"Unknown Product ({product_identifier or element_id})"
+                    )
+            outputs = (
+                tuple(
+                    IHCOutput(
+                        id=resource_id,
+                        name=resource.attrib.get("name", "").strip()
+                        or resource.tag,
+                        resource_type=resource.tag,
+                        linked_resource_ids=tuple(
+                            sorted(resource_connections.get(resource_id, set()))
+                        ),
+                    )
+                    for resource in node.iter()
+                    if resource is not node
+                    and resource.tag
+                    in {
+                        "dataline_output",
+                        "airlink_relay",
+                        "airlink_dimming",
+                        "light_indication",
+                    }
+                    and (resource_id := _resource_id(resource.attrib.get("id", "")))
+                    is not None
+                )
+                if kind == "product"
+                else ()
+            )
+            input_resource_tags = {
+                "dataline_input",
+                "airlink_input",
+                "airlink_dimmer_increase",
+                "airlink_dimmer_decrease",
+                "resource_input",
+                "resource_temperature",
+                "resource_humidity_level",
+                "resource_light",
+            }
+
+            def product_resources(
+                parent: ElementTree.Element,
+            ) -> Iterator[ElementTree.Element]:
+                """Walk product resources, skipping settings and scenes."""
+                for resource in parent:
+                    if resource.tag in {"settings", "internalsettings", "scenes"}:
+                        continue
+                    if resource.tag in input_resource_tags:
+                        yield resource
+                    yield from product_resources(resource)
+
+            inputs = (
+                tuple(
+                    IHCInput(
+                        id=resource_id,
+                        name=resource.attrib.get("name", "").strip()
+                        or resource.tag,
+                        resource_type=resource.tag,
+                        linked_resource_ids=tuple(
+                            sorted(resource_connections.get(resource_id, set()))
+                        ),
+                    )
+                    for resource in product_resources(node)
+                    if (resource_id := _resource_id(resource.attrib.get("id", "")))
+                    is not None
+                )
+                if kind == "product"
+                else ()
+            )
+            function_block_resources: tuple[IHCFunctionBlockResource, ...] = ()
+            if kind == "function_block":
+                typed_resources: list[IHCFunctionBlockResource] = []
+                for direction in ("inputs", "outputs"):
+                    resource_group = node.find(f"./{direction}")
+                    if resource_group is None:
+                        continue
+                    for resource in resource_group.iter():
+                        if resource is resource_group or resource.tag in {
+                            "settings",
+                            "internalsettings",
+                            "scenes",
+                        }:
+                            continue
+                        resource_id = _resource_id(resource.attrib.get("id", ""))
+                        if resource_id is None or not resource.tag.startswith("resource_"):
+                            continue
+                        linked_resource_ids = resource_connections.get(
+                            resource_id, set()
+                        )
+                        typed_resources.append(
+                            IHCFunctionBlockResource(
+                                id=resource_id,
+                                name=resource.attrib.get("name", "").strip()
+                                or resource.tag,
+                                resource_type=resource.tag,
+                                direction=direction,
+                                linked=(
+                                    resource_id in resources_with_links
+                                    or bool(linked_resource_ids)
+                                ),
+                                linked_resource_ids=tuple(
+                                    sorted(linked_resource_ids)
+                                ),
+                                keypress_input=(
+                                    direction == "inputs"
+                                    and resource.tag == "resource_input"
+                                    and (
+                                        resource_id not in resources_with_links
+                                        or bool(
+                                            linked_resource_ids & keypress_source_ids
+                                        )
+                                    )
+                                ),
+                                linked_only_to_function_block_output=(
+                                    direction == "inputs"
+                                    and bool(linked_resource_ids)
+                                    and linked_resource_ids <= function_block_output_ids
+                                ),
+                                linked_only_to_function_block_input=(
+                                    direction == "outputs"
+                                    and bool(linked_resource_ids)
+                                    and linked_resource_ids <= function_block_input_ids
+                                ),
+                            )
+                        )
+                function_block_resources = tuple(typed_resources)
+
+            elements.append(
+                IHCElement(
+                    id=element_id,
+                    name=name,
+                    kind=kind,
+                    model=model,
+                    product_identifier=product_identifier,
+                    outputs=outputs,
+                    inputs=inputs,
+                    function_block_resources=function_block_resources,
+                )
+            )
+
+    visit(group)
+    return IHCLocation(
+        id=location_id,
+        name=group.attrib.get("name", "").strip() or f"Location {location_id}",
+        elements=tuple(elements),
+    )
+
+
+def _resource_id(raw_id: str) -> int | None:
+    """Convert an IHC resource ID to its canonical decimal integer value."""
+    value = raw_id.strip().lower()
+    try:
+        if value.startswith("_0x"):
+            parsed = int(value[3:], 16)
+        elif value.startswith("0x"):
+            parsed = int(value[2:], 16)
+        else:
+            parsed = int(value, 10)
+    except ValueError:
+        return None
+    return parsed if 0 <= parsed <= 0xFFFFFFFF else None
+
+
+def connect_and_fetch_project(
+    url: str, username: str, password: str
+) -> tuple[IHCController, IHCRunningProject]:
+    """Create a controller client and read its active project."""
+    controller = create_controller(url, username, password)
+    try:
+        return controller, fetch_project(controller)
+    except Exception:
+        controller.disconnect(timeout=5)
+        raise
