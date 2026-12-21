@@ -1,6 +1,6 @@
-# IHC Map
+# IHC Mapper
 
-IHC Map is a Home Assistant custom integration for exposing the structure and
+IHC Mapper is a Home Assistant custom integration for exposing the structure and
 runtime state of an LK IHC installation in Home Assistant. It maps IHC
 locations to Home Assistant areas and discovers IHC products and function
 blocks from the running project.
@@ -66,16 +66,16 @@ the decisions that remain open.
 
 ## Development layout
 
-The custom integration lives in `custom_components/ihc_map/`, following
+The custom integration lives in `custom_components/ihc_mapper/`, following
 Home Assistant's custom integration layout.
 
 ## Third-party software
 
-IHC Map uses the `ihcsdk` Python package by Jens Nielsen for communication with
+IHC Mapper uses the `ihcsdk` Python package by Jens Nielsen for communication with
 IHC controllers, including runtime value notifications. The package is
 available from [PyPI](https://pypi.org/project/ihcsdk/) and its source is at
 [dingusdk/PythonIhcSdk](https://github.com/dingusdk/PythonIhcSdk). It is
-licensed under GPL-3.0-or-later. IHC Map depends on the published package; it
+licensed under GPL-3.0-or-later. IHC Mapper depends on the published package; it
 does not include a copy of the SDK source.
 
 See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for the dependency notice.
