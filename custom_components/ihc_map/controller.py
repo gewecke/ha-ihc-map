@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Iterator
 from dataclasses import dataclass
 from urllib.parse import urlsplit
@@ -12,6 +13,8 @@ from requests.adapters import HTTPAdapter
 
 from .const import BUTTON_PRODUCT_IDS
 from .product_catalog import product_model
+
+_LOGGER = logging.getLogger(__name__)
 
 
 class InvalidControllerHost(ValueError):
@@ -190,16 +193,23 @@ def create_controller(url: str, username: str, password: str) -> IHCController:
 def fetch_project(controller: IHCController) -> IHCRunningProject:
     """Authenticate, download the active project, and read its metadata."""
     if not controller.authenticate():
+        _LOGGER.warning("IHC controller rejected the configured credentials")
         raise ControllerAuthenticationError
 
-    project_xml = controller.get_project()
+    try:
+        project_xml = controller.get_project()
+    except Exception:
+        _LOGGER.exception("Failed to download the running IHC project")
+        raise
     if not project_xml:
+        _LOGGER.error("The IHC controller returned an empty running project")
         raise ControllerProjectError
 
     try:
         project = ElementTree.fromstring(project_xml)
         groups = project.find("./groups")
         if groups is None:
+            _LOGGER.error("The running IHC project has no locations group")
             raise ControllerProjectError
         project_info = project.find("./project_info")
         project_name = (
@@ -214,10 +224,14 @@ def fetch_project(controller: IHCController) -> IHCRunningProject:
             for group in groups.findall("./group")
             if group.attrib.get("id")
         )
-    except (ElementTree.ParseError, KeyError) as err:
+    except ControllerProjectError:
+        raise
+    except Exception as err:
+        _LOGGER.exception("Failed to parse or discover the running IHC project")
         raise ControllerProjectError from err
 
     if not locations:
+        _LOGGER.error("The running IHC project contains no locations")
         raise ControllerProjectError
     return IHCRunningProject(
         name=project_name,
