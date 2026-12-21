@@ -37,12 +37,13 @@ attached to the product device and its mapped area. A product's sole output is
 unnamed so Home Assistant can show it as the device's main entity.
 
 Function-block resources are mapped by their resource datatype and direction.
-Boolean inputs linked to known switch keypress resources are momentary button
-controls, with press and release transitions exposed as events. Other Boolean
-inputs are switches, and Boolean outputs are binary sensors. Numeric inputs are
-number controls, and numeric outputs are sensors. Numeric temperature, humidity,
-illuminance, and light-level datatypes supply their corresponding units.
-Function-block entity IDs use the decimal resource ID.
+Boolean inputs linked to known switch keypress resources, and unlinked Boolean
+inputs for now, are momentary button controls with press and release transitions
+exposed as events. Other Boolean inputs are switches, and Boolean outputs are
+binary sensors. Numeric inputs are number controls, and numeric outputs are
+sensors. Numeric temperature, humidity, illuminance, and light-level datatypes
+supply their corresponding units. Function-block entity IDs use the decimal
+resource ID.
 
 ## Current capabilities and next steps
 
