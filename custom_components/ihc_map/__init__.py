@@ -12,6 +12,7 @@ from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryNotReady
 from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from ihcsdk.ihccontroller import IHCController
 
@@ -59,7 +60,40 @@ class IHCMapRuntimeData:
 
 
 async def async_setup(hass: HomeAssistant, config: dict) -> bool:
-    """Set up the integration from YAML (not supported)."""
+    """Register IHC Map developer actions."""
+    async def async_apply_visibility_rules(call) -> None:
+        """Apply the current visibility rules to existing IHC Map entities."""
+        entity_registry = er.async_get(hass)
+        updated = 0
+
+        for entity in tuple(entity_registry.entities.values()):
+            if entity.platform != DOMAIN:
+                continue
+
+            hidden_by = (
+                er.RegistryEntryHider.INTEGRATION
+                if entity.domain == Platform.EVENT
+                else None
+            )
+            if entity.hidden_by == hidden_by:
+                continue
+
+            entity_registry.async_update_entity(
+                entity.entity_id,
+                hidden_by=hidden_by,
+            )
+            updated += 1
+
+        _LOGGER.info(
+            "Applied IHC Map visibility rules to %s entity registry entries",
+            updated,
+        )
+
+    hass.services.async_register(
+        DOMAIN,
+        "apply_visibility_rules",
+        async_apply_visibility_rules,
+    )
     return True
 
 
