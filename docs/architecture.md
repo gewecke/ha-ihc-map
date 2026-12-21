@@ -93,13 +93,14 @@ The current concept separates entities into these groups:
 - **Configuration**: user-adjustable project or function-block settings.
 - **Diagnostics**: internal variables and connection/project health.
 
-Known button products expose each Boolean input as a Home Assistant button
-event entity. A transition to on emits `press_start`; a transition to off emits
-`press_end`. The event entity uses `ihc_input_<resource-id>` as its stable
-identity. Product codes select which products have button semantics; sensor
-products expose discrete signals as binary sensors, and climate product codes
-expose their measured temperature, humidity, and illuminance resources as
-numeric sensors. Calibration resources remain outside the measurement mapping.
+Known button products expose each Boolean input as both a Home Assistant
+button control and an event entity. The control writes a short true/false pulse
+to the controller input; the event entity reports press and release transitions
+as `press_start` and `press_end`. Product codes select which products have
+button semantics; sensor products expose discrete signals as binary sensors,
+and climate product codes expose their measured temperature, humidity, and
+illuminance resources as numeric sensors. Calibration resources remain outside
+the measurement mapping.
 Function-block resources are selected from the explicit `inputs` and `outputs`
 groups. For Boolean inputs, compare each `<link_to_resource>` pair with links
 from input resources on known switch products. A match produces a momentary
@@ -156,10 +157,11 @@ runtime representations and value options need explicit handling.
 - Review product `_0x2207` (D/A converter with binary output) and decide whether
   its output should also be represented as a Home Assistant number entity.
 - Keep the rule-based default visibility topic open for additional rules.
-  Current defaults: button and doorbell event entities are hidden; controls are
-  visible unless a function-block input is connected exclusively to function-
-  block outputs or a function-block output is connected exclusively to
-  function-block inputs, in which cases those entities are hidden.
+  Current defaults: button and doorbell event entities are hidden; button
+  controls and other entities are visible unless a function-block input is
+  connected exclusively to function-block outputs or a function-block output
+  is connected exclusively to function-block inputs, in which cases those
+  entities are hidden.
 - The `ihc_map.apply_visibility_rules` developer action reapplies current
   defaults to existing IHC Map entities. It changes visibility only and
   intentionally overrides manual visibility choices for those entities.
