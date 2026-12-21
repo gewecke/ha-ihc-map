@@ -63,16 +63,45 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
     """Register IHC Map developer actions."""
     async def async_apply_visibility_rules(call: ServiceCall) -> None:
         """Apply the current visibility rules to existing IHC Map entities."""
+        hidden_unique_ids_by_entry: dict[str, set[str]] = {}
+        for config_entry in hass.config_entries.async_entries(DOMAIN):
+            runtime = getattr(config_entry, "runtime_data", None)
+            if not isinstance(runtime, IHCMapRuntimeData):
+                continue
+
+            hidden_unique_ids: set[str] = set()
+            for location in runtime.project.locations:
+                for element in location.elements:
+                    if element.kind != "function_block":
+                        continue
+                    for resource in element.function_block_resources:
+                        if (
+                            resource.direction == "inputs"
+                            and resource.linked_only_to_function_block_output
+                        ):
+                            hidden_unique_ids.add(f"ihc_input_{resource.id}")
+                        elif (
+                            resource.direction == "outputs"
+                            and resource.linked_only_to_function_block_input
+                        ):
+                            hidden_unique_ids.add(f"ihc_output_{resource.id}")
+            hidden_unique_ids_by_entry[config_entry.entry_id] = hidden_unique_ids
+
         entity_registry = er.async_get(hass)
         updated = 0
 
         for entity in tuple(entity_registry.entities.values()):
-            if entity.platform != DOMAIN:
+            if (
+                entity.platform != DOMAIN
+                or entity.config_entry_id not in hidden_unique_ids_by_entry
+            ):
                 continue
 
             hidden_by = (
                 er.RegistryEntryHider.INTEGRATION
                 if entity.domain == Platform.EVENT
+                or entity.unique_id
+                in hidden_unique_ids_by_entry[entity.config_entry_id]
                 else None
             )
             if entity.hidden_by == hidden_by:
