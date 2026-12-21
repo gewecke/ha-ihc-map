@@ -71,7 +71,9 @@ class IHCKeypressButton(ButtonEntity):
         self._resource_id = resource_id
         self._attr_unique_id = f"ihc_input_{resource_id}"
         self._attr_name = resource_name
-        device_kind = "functionblock" if element_kind == "function_block" else "product"
+        device_kind = (
+            "functionblock" if element_kind == "function_block" else "product"
+        )
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, f"ihc_{device_kind}_{element_id}")}
         )
