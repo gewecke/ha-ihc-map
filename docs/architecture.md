@@ -155,9 +155,14 @@ runtime representations and value options need explicit handling.
   which currently act as momentary keypress buttons.
 - Review product `_0x2207` (D/A converter with binary output) and decide whether
   its output should also be represented as a Home Assistant number entity.
-- Define the rule-based default visibility for controls and events. Provisional
-  direction: controls visible by default; button and doorbell event entities
-  hidden by default. Keep this open for additional rules before implementation.
+- Keep the rule-based default visibility topic open for additional rules.
+  Current defaults: button and doorbell event entities are hidden; controls are
+  visible unless a function-block input is connected exclusively to function-
+  block outputs or a function-block output is connected exclusively to
+  function-block inputs, in which cases those entities are hidden.
+- The `ihc_map.apply_visibility_rules` developer action reapplies current
+  defaults to existing IHC Map entities. It changes visibility only and
+  intentionally overrides manual visibility choices for those entities.
 - Revisit the HCS communication implementation as a reference, and consider an
   HCS-inspired Python client or an `ihcsdk` fork only if we encounter concrete
   problems with the current SDK. Examples include persistent notification
