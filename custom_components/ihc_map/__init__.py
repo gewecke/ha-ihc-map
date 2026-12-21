@@ -73,10 +73,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             entry.data["username"],
             entry.data["password"],
         )
-    except (ControllerAuthenticationError, ControllerProjectError) as err:
+    except ControllerAuthenticationError as err:
+        _LOGGER.error("IHC controller authentication failed during setup")
+        raise ConfigEntryNotReady("Unable to authenticate with the IHC controller") from err
+    except ControllerProjectError as err:
+        _LOGGER.error("Unable to parse the running IHC project during setup")
         raise ConfigEntryNotReady("Unable to read the running IHC project") from err
     except Exception as err:  # noqa: BLE001
-        _LOGGER.debug("IHC controller setup failed", exc_info=err)
+        _LOGGER.exception("Unexpected error while connecting to the IHC controller")
         raise ConfigEntryNotReady("Unable to connect to the IHC controller") from err
 
     title = project_entry_title(project, entry.data["host"])
