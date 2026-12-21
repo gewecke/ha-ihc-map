@@ -137,6 +137,8 @@ Function-block resources are not yet exposed.
 
 ## Later-stage TODOs
 
+- Add support for the HCS `s0_device` element type (`_0x2313`) and decide how
+  its power and energy readings should be exposed as Home Assistant sensors.
 - Review product `_0x2207` (D/A converter with binary output) and decide whether
   its output should also be represented as a Home Assistant number entity.
 - Revisit the HCS communication implementation as a reference, and consider an
