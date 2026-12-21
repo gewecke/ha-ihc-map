@@ -220,16 +220,17 @@ def fetch_project(controller: IHCController) -> IHCRunningProject:
             else ""
         )
 
-        keypress_source_links = _keypress_source_links(project)
-        resource_connections = _resource_connections(project)
+        keypress_source_ids = _product_keypress_input_ids(project)
+        resource_connections, resources_with_links = _resource_connections(project)
         function_block_input_ids, function_block_output_ids = (
             _function_block_resource_ids(project)
         )
         locations = tuple(
             _parse_location(
                 group,
-                keypress_source_links,
+                keypress_source_ids,
                 resource_connections,
+                resources_with_links,
                 function_block_input_ids,
                 function_block_output_ids,
             )
@@ -253,8 +254,8 @@ def fetch_project(controller: IHCController) -> IHCRunningProject:
     )
 
 
-def _keypress_source_links(project: ElementTree.Element) -> set[frozenset[int]]:
-    """Find link pairs sourced by known switch keypress resources."""
+def _product_keypress_input_ids(project: ElementTree.Element) -> set[int]:
+    """Collect Boolean input resource IDs from known physical button products."""
     input_tags = {
         "dataline_input",
         "airlink_input",
@@ -262,7 +263,7 @@ def _keypress_source_links(project: ElementTree.Element) -> set[frozenset[int]]:
         "airlink_dimmer_decrease",
         "resource_input",
     }
-    links: set[frozenset[int]] = set()
+    input_ids: set[int] = set()
     for product in project.iter():
         if (
             not product.tag.startswith("product_")
@@ -273,29 +274,58 @@ def _keypress_source_links(project: ElementTree.Element) -> set[frozenset[int]]:
         for resource in product.iter():
             if resource.tag not in input_tags:
                 continue
-            for link in resource.findall("./link_from_resource"):
-                left = _resource_id(link.attrib.get("id", ""))
-                right = _resource_id(link.attrib.get("link", ""))
-                if left is not None and right is not None:
-                    links.add(frozenset((left, right)))
-    return links
+            resource_id = _resource_id(resource.attrib.get("id", ""))
+            if resource_id is not None:
+                input_ids.add(resource_id)
+    return input_ids
 
 
 def _resource_connections(
     project: ElementTree.Element,
-) -> dict[int, set[int]]:
-    """Build an undirected adjacency map for project resource links."""
-    connections: dict[int, set[int]] = {}
+) -> tuple[dict[int, set[int]], set[int]]:
+    """Resolve link records to the resources that own them.
+
+    IHC's ``link_to_resource`` and ``link_from_resource`` nodes have their own
+    IDs. Their ``link`` attributes refer to the ID of the corresponding link
+    node, not directly to a resource ID. Resolve those link-node IDs through
+    their parent resources before building resource adjacency.
+    """
+    parents = {child: parent for parent in project.iter() for child in parent}
+    link_owner_by_id: dict[int, int] = {}
+    link_records: list[tuple[int, int]] = []
+    resources_with_links: set[int] = set()
+
     for link in project.iter():
         if link.tag not in {"link_to_resource", "link_from_resource"}:
             continue
-        left = _resource_id(link.attrib.get("id", ""))
-        right = _resource_id(link.attrib.get("link", ""))
-        if left is None or right is None or left == right:
+
+        parent = parents.get(link)
+        owner_id = None
+        while parent is not None:
+            if parent.tag.startswith(("resource_", "dataline_", "airlink_")):
+                owner_id = _resource_id(parent.attrib.get("id", ""))
+                if owner_id is not None:
+                    break
+            parent = parents.get(parent)
+        link_id = _resource_id(link.attrib.get("id", ""))
+        target_link_id = _resource_id(link.attrib.get("link", ""))
+        if owner_id is None:
             continue
-        connections.setdefault(left, set()).add(right)
-        connections.setdefault(right, set()).add(left)
-    return connections
+        resources_with_links.add(owner_id)
+        if link_id is None:
+            continue
+        link_owner_by_id[link_id] = owner_id
+        if target_link_id is not None:
+            link_records.append((owner_id, target_link_id))
+
+    connections: dict[int, set[int]] = {}
+    for owner_id, target_link_id in link_records:
+        linked_owner_id = link_owner_by_id.get(target_link_id)
+        if linked_owner_id is None or owner_id == linked_owner_id:
+            continue
+        connections.setdefault(owner_id, set()).add(linked_owner_id)
+        connections.setdefault(linked_owner_id, set()).add(owner_id)
+    return connections, resources_with_links
 
 
 def _function_block_resource_ids(
@@ -323,16 +353,18 @@ def _function_block_resource_ids(
 
 def _parse_location(
     group: ElementTree.Element,
-    keypress_source_links: set[frozenset[int]] | None = None,
+    keypress_source_ids: set[int] | None = None,
     resource_connections: dict[int, set[int]] | None = None,
+    resources_with_links: set[int] | None = None,
     function_block_input_ids: set[int] | None = None,
     function_block_output_ids: set[int] | None = None,
 ) -> IHCLocation:
     """Read products and function blocks assigned to one project location."""
     location_id = group.attrib["id"]
     elements: list[IHCElement] = []
-    keypress_source_links = keypress_source_links or set()
+    keypress_source_ids = keypress_source_ids or set()
     resource_connections = resource_connections or {}
+    resources_with_links = resources_with_links or set()
     function_block_input_ids = function_block_input_ids or set()
     function_block_output_ids = function_block_output_ids or set()
 
@@ -463,18 +495,17 @@ def _parse_location(
                                 or resource.tag,
                                 resource_type=resource.tag,
                                 direction=direction,
-                                linked=bool(linked_resource_ids),
+                                linked=(
+                                    resource_id in resources_with_links
+                                    or bool(linked_resource_ids)
+                                ),
                                 keypress_input=(
                                     direction == "inputs"
                                     and resource.tag == "resource_input"
                                     and (
-                                        not linked_resource_ids
+                                        resource_id not in resources_with_links
                                         or bool(
-                                            {
-                                                frozenset((resource_id, linked_id))
-                                                for linked_id in linked_resource_ids
-                                            }
-                                            & keypress_source_links
+                                            linked_resource_ids & keypress_source_ids
                                         )
                                     )
                                 ),
