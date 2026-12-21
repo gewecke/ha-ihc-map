@@ -1,0 +1,318 @@
+"""Home Assistant setup for IHC Mapper."""
+
+from __future__ import annotations
+
+import logging
+from dataclasses import dataclass
+from datetime import timedelta
+from math import isfinite
+
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import Platform
+from homeassistant.core import HomeAssistant, ServiceCall
+from homeassistant.exceptions import ConfigEntryNotReady
+from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
+from ihcsdk.ihccontroller import IHCController
+
+from .const import (
+    BINARY_SENSOR_PRODUCT_IDS,
+    BUTTON_PRODUCT_IDS,
+    CONF_AREA_MAPPINGS,
+    DOMAIN,
+    MEASUREMENT_PRODUCT_IDS,
+)
+from .controller import (
+    ControllerAuthenticationError,
+    ControllerProjectError,
+    IHCRunningProject,
+    connect_and_fetch_project,
+    controller_url,
+    project_entry_title,
+)
+from .coordinator import read_runtime_values
+from .visibility import hidden_function_block_entity_unique_ids
+
+_LOGGER = logging.getLogger(__name__)
+PLATFORMS = [
+    Platform.BINARY_SENSOR,
+    Platform.BUTTON,
+    Platform.EVENT,
+    Platform.LIGHT,
+    Platform.NUMBER,
+    Platform.SENSOR,
+    Platform.SWITCH,
+    Platform.SIREN,
+    Platform.VALVE,
+    Platform.FAN,
+]
+
+
+@dataclass(slots=True)
+class IHCMapRuntimeData:
+    """Connection and project data owned by one config entry."""
+
+    controller: IHCController
+    project: IHCRunningProject
+    controller_device_id: str
+    output_coordinator: DataUpdateCoordinator[dict[int, bool | int | float]]
+    input_coordinator: DataUpdateCoordinator[dict[int, bool | int | float]]
+
+
+async def async_setup(hass: HomeAssistant, config: dict) -> bool:
+    """Register IHC Mapper developer actions."""
+    async def async_apply_visibility_rules(call: ServiceCall) -> None:
+        """Apply the current visibility rules to existing IHC Mapper entities."""
+        hidden_unique_ids_by_entry: dict[str, set[str]] = {}
+        for config_entry in hass.config_entries.async_entries(DOMAIN):
+            runtime = getattr(config_entry, "runtime_data", None)
+            if isinstance(runtime, IHCMapRuntimeData):
+                hidden_unique_ids_by_entry[config_entry.entry_id] = (
+                    hidden_function_block_entity_unique_ids(runtime.project)
+                )
+
+        entity_registry = er.async_get(hass)
+        updated = 0
+
+        for entity in tuple(entity_registry.entities.values()):
+            if entity.platform != DOMAIN or entity.config_entry_id is None:
+                continue
+            hidden_unique_ids = hidden_unique_ids_by_entry.get(entity.config_entry_id)
+            if hidden_unique_ids is None:
+                continue
+
+            hidden_by = (
+                er.RegistryEntryHider.INTEGRATION
+                if entity.domain == Platform.EVENT
+                or entity.unique_id in hidden_unique_ids
+                else None
+            )
+            if entity.hidden_by == hidden_by:
+                continue
+
+            entity_registry.async_update_entity(
+                entity.entity_id,
+                hidden_by=hidden_by,
+            )
+            updated += 1
+
+        _LOGGER.info(
+            "Applied IHC Mapper visibility rules to %s entity registry entries",
+            updated,
+        )
+
+    hass.services.async_register(
+        DOMAIN,
+        "apply_visibility_rules",
+        async_apply_visibility_rules,
+    )
+    return True
+
+
+async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    """Connect to the configured controller and load its active project."""
+    try:
+        url = controller_url(entry.data["host"])
+        controller, project = await hass.async_add_executor_job(
+            connect_and_fetch_project,
+            url,
+            entry.data["username"],
+            entry.data["password"],
+        )
+    except ControllerAuthenticationError as err:
+        _LOGGER.error("IHC controller authentication failed during setup")
+        raise ConfigEntryNotReady("Unable to authenticate with the IHC controller") from err
+    except ControllerProjectError as err:
+        _LOGGER.error("Unable to parse the running IHC project during setup")
+        raise ConfigEntryNotReady("Unable to read the running IHC project") from err
+    except Exception as err:  # noqa: BLE001
+        _LOGGER.exception("Unexpected error while connecting to the IHC controller")
+        raise ConfigEntryNotReady("Unable to connect to the IHC controller") from err
+
+    title = project_entry_title(project, entry.data["host"])
+    if entry.title != title:
+        hass.config_entries.async_update_entry(entry, title=title)
+
+    device_registry = dr.async_get(hass)
+    controller_device = device_registry.async_get_or_create(
+        config_entry_id=entry.entry_id,
+        identifiers={(DOMAIN, f"controller_{entry.unique_id or entry.entry_id}")},
+        manufacturer="IHC Mapper",
+        model="IHC Controller",
+        name=title,
+    )
+    area_mappings = entry.options.get(CONF_AREA_MAPPINGS, {})
+
+    for location in project.locations:
+        area_id = area_mappings.get(location.id)
+        for element in location.elements:
+            device_kind = (
+                "functionblock" if element.kind == "function_block" else "product"
+            )
+            element_model = (
+                f"Function Block: {element.model}"
+                if element.kind == "function_block"
+                else element.model
+            )
+            element_device = device_registry.async_get_or_create(
+                config_entry_id=entry.entry_id,
+                identifiers={
+                    (
+                        DOMAIN,
+                        f"ihc_{device_kind}_{element.id}",
+                    )
+                },
+                manufacturer="IHC Mapper",
+                model=element_model,
+                model_id=element.product_identifier,
+                name=element.name,
+                via_device_id=controller_device.id,
+            )
+            if element_device.area_id != area_id:
+                device_registry.async_update_device(
+                    element_device.id, area_id=area_id
+                )
+
+    output_ids = {
+        output.id
+        for location in project.locations
+        for element in location.elements
+        if element.kind == "product"
+        for output in element.outputs
+    }
+    output_ids.update(
+        resource.id
+        for location in project.locations
+        for element in location.elements
+        if element.kind == "function_block"
+        for resource in element.function_block_resources
+        if resource.direction == "outputs"
+    )
+    input_ids = {
+        input_resource.id
+        for location in project.locations
+        for element in location.elements
+        if element.kind == "product"
+        and (element.product_identifier or "").lower() in (
+            BUTTON_PRODUCT_IDS | BINARY_SENSOR_PRODUCT_IDS | MEASUREMENT_PRODUCT_IDS
+        )
+        for input_resource in element.inputs
+    }
+    input_ids.update(
+        resource.id
+        for location in project.locations
+        for element in location.elements
+        if element.kind == "function_block"
+        for resource in element.function_block_resources
+        if resource.direction == "inputs"
+    )
+
+    async def async_update_outputs() -> dict[int, bool | int | float]:
+        try:
+            return await hass.async_add_executor_job(
+                read_runtime_values, controller, output_ids
+            )
+        except Exception as err:  # noqa: BLE001
+            raise UpdateFailed("Unable to read IHC product outputs") from err
+
+    output_coordinator = DataUpdateCoordinator(
+        hass,
+        _LOGGER,
+        name=f"{DOMAIN} outputs",
+        config_entry=entry,
+        update_method=async_update_outputs,
+        # Controller notifications update states immediately. Keep a slow
+        # refresh as a fallback in case the notification channel is interrupted.
+        update_interval=timedelta(minutes=5),
+    )
+    entry.async_on_unload(output_coordinator.async_shutdown)
+
+    async def async_update_inputs() -> dict[int, bool | int | float]:
+        """Read an initial state snapshot for product input resources."""
+        try:
+            values = await hass.async_add_executor_job(
+                read_runtime_values, controller, input_ids
+            )
+        except Exception as err:  # noqa: BLE001
+            raise UpdateFailed("Unable to read IHC product inputs") from err
+        return values
+
+    input_coordinator = DataUpdateCoordinator(
+        hass,
+        _LOGGER,
+        name=f"{DOMAIN} inputs",
+        config_entry=entry,
+        update_method=async_update_inputs,
+    )
+    entry.async_on_unload(input_coordinator.async_shutdown)
+    if input_ids:
+        await input_coordinator.async_config_entry_first_refresh()
+    if output_ids:
+        await output_coordinator.async_config_entry_first_refresh()
+
+        async def async_process_output_change(
+            resource_id: int, value: object
+        ) -> None:
+            """Publish an SDK notification on Home Assistant's event loop."""
+            if not _is_numeric_runtime_value(value):
+                return
+            data = dict(output_coordinator.data or {})
+            data[resource_id] = value
+            output_coordinator.async_set_updated_data(data)
+
+        def output_changed(resource_id: int, value: object) -> None:
+            """Forward controller-thread notifications to Home Assistant."""
+            hass.add_job(async_process_output_change, resource_id, value)
+
+        for resource_id in output_ids:
+            if not controller.add_notify_event(
+                resource_id, output_changed, delayed=True
+            ):
+                _LOGGER.warning(
+                    "Unable to subscribe to IHC output resource %s", resource_id
+                )
+
+    entry.runtime_data = IHCMapRuntimeData(
+        controller,
+        project,
+        controller_device.id,
+        output_coordinator,
+        input_coordinator,
+    )
+    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+
+    def input_changed(resource_id: int, value: object) -> None:
+        """Forward controller-thread button changes to Home Assistant."""
+        if not _is_numeric_runtime_value(value):
+            return
+        current_value = value
+
+        async def async_process_input_change() -> None:
+            data = dict(input_coordinator.data or {})
+            data[resource_id] = current_value
+            input_coordinator.async_set_updated_data(data)
+
+        hass.add_job(async_process_input_change)
+
+    for resource_id in input_ids:
+        if not controller.add_notify_event(resource_id, input_changed, delayed=True):
+            _LOGGER.warning(
+                "Unable to subscribe to IHC button input resource %s", resource_id
+            )
+    return True
+
+
+def _is_numeric_runtime_value(value: object) -> bool:
+    """Filter values the coordinators can safely publish as entity state."""
+    return isinstance(value, (bool, int)) or (
+        isinstance(value, float) and isfinite(value)
+    )
+
+
+async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    """Close the config entry's controller session."""
+    if not await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
+        return False
+    await hass.async_add_executor_job(entry.runtime_data.controller.disconnect, 5)
+    return True
