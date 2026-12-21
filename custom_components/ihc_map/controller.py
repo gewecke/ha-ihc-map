@@ -262,6 +262,7 @@ def _parse_location(
     """Read products and function blocks assigned to one project location."""
     location_id = group.attrib["id"]
     elements: list[IHCElement] = []
+    keypress_source_links = keypress_source_links or set()
 
     def visit(parent: ElementTree.Element) -> None:
         for node in parent:
@@ -364,7 +365,6 @@ def _parse_location(
                 else ()
             )
             function_block_resources: tuple[IHCFunctionBlockResource, ...] = ()
-            keypress_source_links = keypress_source_links or set()
             if kind == "function_block":
                 typed_resources: list[IHCFunctionBlockResource] = []
                 for direction in ("inputs", "outputs"):
