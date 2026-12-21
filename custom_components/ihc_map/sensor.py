@@ -17,6 +17,7 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from . import IHCMapRuntimeData
 from .const import DOMAIN, MEASUREMENT_PRODUCT_IDS
 from .controller import IHCElement, IHCFunctionBlockResource, IHCInput
+from .visibility import function_block_resource_hidden_by_default
 
 FUNCTION_BLOCK_NUMERIC_TYPES = {
     "resource_integer",
@@ -151,7 +152,7 @@ class IHCFunctionBlockOutputSensor(CoordinatorEntity, SensorEntity):
         self._attr_unique_id = f"ihc_output_{resource.id}"
         self._attr_name = resource.name
         self._attr_entity_registry_visible_default = (
-            not resource.linked_only_to_function_block_input
+            not function_block_resource_hidden_by_default(resource)
         )
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, f"ihc_functionblock_{element_id}")}
