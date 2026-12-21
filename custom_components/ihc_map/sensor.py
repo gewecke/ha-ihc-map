@@ -8,7 +8,7 @@ from homeassistant.components.sensor import (
     SensorStateClass,
 )
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import LIGHT_LUX, PERCENTAGE, UnitOfTemperature
+from homeassistant.const import EntityCategory, LIGHT_LUX, PERCENTAGE, UnitOfTemperature
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
@@ -16,7 +16,13 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from . import IHCMapRuntimeData
 from .const import DOMAIN, MEASUREMENT_PRODUCT_IDS
-from .controller import IHCElement, IHCFunctionBlockResource, IHCInput
+from .controller import (
+    IHCElement,
+    IHCFunctionBlockResource,
+    IHCInput,
+    IHCOutput,
+    IHCRunningProject,
+)
 from .visibility import function_block_resource_hidden_by_default
 
 FUNCTION_BLOCK_NUMERIC_TYPES = {
@@ -65,6 +71,105 @@ async def async_setup_entry(
         if resource.direction == "outputs"
         and resource.resource_type in FUNCTION_BLOCK_NUMERIC_TYPES
     )
+    async_add_entities(
+        IHCLinkMetadataSensor(element, links)
+        for location in runtime.project.locations
+        for element in location.elements
+        if (links := _element_link_metadata(runtime.project, element))
+    )
+
+
+def _element_link_metadata(
+    project: IHCRunningProject, element: IHCElement
+) -> list[dict[str, object]]:
+    """Describe resource links owned by one device for its diagnostic entity."""
+    resource_index: dict[int, dict[str, object]] = {}
+    for location in project.locations:
+        for linked_element in location.elements:
+            resources: list[tuple[str, IHCInput | IHCOutput | IHCFunctionBlockResource]]
+            if linked_element.kind == "product":
+                resources = [
+                    *(("input", resource) for resource in linked_element.inputs),
+                    *(("output", resource) for resource in linked_element.outputs),
+                ]
+            else:
+                resources = [
+                    (resource.direction.removesuffix("s"), resource)
+                    for resource in linked_element.function_block_resources
+                ]
+            for direction, resource in resources:
+                resource_index[resource.id] = {
+                    "element_id": linked_element.id,
+                    "element_name": linked_element.name,
+                    "element_kind": linked_element.kind,
+                    "resource_name": resource.name,
+                    "resource_type": resource.resource_type,
+                    "direction": direction,
+                }
+
+    resources = (
+        [
+            *(("input", resource) for resource in element.inputs),
+            *(("output", resource) for resource in element.outputs),
+        ]
+        if element.kind == "product"
+        else [
+            (resource.direction.removesuffix("s"), resource)
+            for resource in element.function_block_resources
+        ]
+    )
+    links: list[dict[str, object]] = []
+    for direction, resource in resources:
+        linked_resource_ids = resource.linked_resource_ids
+        if not linked_resource_ids:
+            continue
+        linked_resources = []
+        for linked_id in linked_resource_ids:
+            linked_resource = resource_index.get(linked_id)
+            linked_resources.append(
+                {
+                    "resource_id": linked_id,
+                    **(linked_resource or {}),
+                }
+            )
+        links.append(
+            {
+                "resource_id": resource.id,
+                "resource_name": resource.name,
+                "resource_type": resource.resource_type,
+                "direction": direction,
+                "linked_resources": linked_resources,
+            }
+        )
+    return links
+
+
+class IHCLinkMetadataSensor(SensorEntity):
+    """Expose the IHC resource links that belong to one product or function block."""
+
+    _attr_has_entity_name = True
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_icon = "mdi:vector-link"
+    _attr_name = "IHC Link Metadata"
+
+    def __init__(self, element: IHCElement, links: list[dict[str, object]]) -> None:
+        """Initialize diagnostic metadata for an element device."""
+        self._attr_unique_id = f"ihc_links_{element.id}"
+        self._attr_native_value = len(links)
+        self._attr_extra_state_attributes = {
+            "ihc_element_id": element.id,
+            "ihc_element_kind": element.kind,
+            "ihc_links": links,
+        }
+        self._attr_device_info = DeviceInfo(
+            identifiers={(DOMAIN, f"ihc_{element.kind.replace('_', '')}_{element.id}")}
+        )
+
+    @property
+    def suggested_object_id(self) -> str:
+        """Keep the metadata entity ID tied to the IHC element ID."""
+        element_id = self._attr_unique_id.removeprefix("ihc_links_")
+        return f"ihc_links_{element_id}"
 
 
 def _measured_resources(element: IHCElement) -> list[IHCInput]:
