@@ -103,14 +103,15 @@ numeric sensors. Calibration resources remain outside the measurement mapping.
 Function-block resources are selected from the explicit `inputs` and `outputs`
 groups. For Boolean inputs, compare each `<link_to_resource>` pair with links
 from input resources on known switch products. A match produces a momentary
-button control; transitions on the function-block input are also exposed as
-`press_start` and `press_end` events. Other Boolean inputs are generic switches,
-and Boolean outputs are binary sensors. Numeric inputs become number controls;
-numeric outputs become sensors. Temperature, humidity, illuminance, and
-light-level types add their datatype-defined units. The function-block
-model/type does not affect entity type or device class. Dates, times, weekdays,
-and enum resources are not yet exposed because their runtime representations
-and value options need explicit handling.
+button control; currently an unlinked Boolean input does too. Transitions on
+these function-block inputs are also exposed as `press_start` and `press_end`
+events. Other Boolean inputs are generic switches, and Boolean outputs are
+binary sensors. Numeric inputs become number controls; numeric outputs become
+sensors. Temperature, humidity, illuminance, and light-level types add their
+datatype-defined units. The function-block model/type does not affect entity
+type or device class. Dates, times, weekdays, and enum resources are not yet
+exposed because their runtime representations and value options need explicit
+handling.
 
 ## Identity and area mapping
 
@@ -150,9 +151,8 @@ and value options need explicit handling.
 
 - Add support for the HCS `s0_device` element type (`_0x2313`) and decide how
   its power and energy readings should be exposed as Home Assistant sensors.
-- Review unlinked Boolean function-block inputs. They currently appear as
-  switches; a later option may let users configure unlinked inputs as
-  momentary buttons.
+- Consider a configuration option for unlinked Boolean function-block inputs,
+  which currently act as momentary keypress buttons.
 - Review product `_0x2207` (D/A converter with binary output) and decide whether
   its output should also be represented as a Home Assistant number entity.
 - Revisit the HCS communication implementation as a reference, and consider an
