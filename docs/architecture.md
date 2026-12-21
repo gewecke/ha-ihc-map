@@ -107,11 +107,11 @@ button control; currently an unlinked Boolean input does too. Transitions on
 these function-block inputs are also exposed as `press_start` and `press_end`
 events. Other Boolean inputs are generic switches, and Boolean outputs are
 binary sensors. Numeric inputs become number controls; numeric outputs become
-sensors. Temperature, humidity, illuminance, and light-level types add their
-datatype-defined units. The function-block model/type does not affect entity
-type or device class. Dates, times, weekdays, and enum resources are not yet
-exposed because their runtime representations and value options need explicit
-handling.
+sensors, except `resource_light_level` outputs, which become dimmable lights.
+Temperature, humidity, and illuminance types add their datatype-defined units.
+The function-block model/type does not affect entity type or device class.
+Dates, times, weekdays, and enum resources are not yet exposed because their
+runtime representations and value options need explicit handling.
 
 ## Identity and area mapping
 
