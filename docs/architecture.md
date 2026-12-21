@@ -100,7 +100,14 @@ identity. Product codes select which products have button semantics; sensor
 products expose discrete signals as binary sensors, and climate product codes
 expose their measured temperature, humidity, and illuminance resources as
 numeric sensors. Calibration resources remain outside the measurement mapping.
-Function-block resources are not yet exposed.
+Function-block resources are selected from the explicit `inputs` and `outputs`
+groups. Boolean input datatypes become generic switches; Boolean outputs become
+binary sensors. Numeric inputs become number controls; numeric outputs become
+sensors. Temperature, humidity, illuminance, and light-level types add their
+datatype-defined units. The function-block model/type does not affect entity
+type or device class. Dates, times, weekdays, and enum resources are not yet
+exposed because their runtime representations and value options need explicit
+handling.
 
 ## Identity and area mapping
 
@@ -130,7 +137,8 @@ Function-block resources are not yet exposed.
 ## Open decisions after the first milestone
 
 - Project parsing and product/function-block definition source.
-- How product configuration resources and function-block values map to HA entities.
+- How product configuration resources and unsupported function-block datatypes
+  map to HA entities.
 - Entity mapping rules for remaining supported products and function blocks.
 - Recovery behavior when a project changes or a resource disappears.
 - How mappings handle newly discovered locations and deleted locations.
