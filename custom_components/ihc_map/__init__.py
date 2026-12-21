@@ -32,6 +32,7 @@ from .controller import (
     project_entry_title,
 )
 from .coordinator import read_runtime_values
+from .visibility import hidden_function_block_entity_unique_ids
 
 _LOGGER = logging.getLogger(__name__)
 PLATFORMS = [
@@ -63,29 +64,16 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
     """Register IHC Map developer actions."""
     async def async_apply_visibility_rules(call: ServiceCall) -> None:
         """Apply the current visibility rules to existing IHC Map entities."""
-        hidden_unique_ids_by_entry: dict[str, set[str]] = {}
-        for config_entry in hass.config_entries.async_entries(DOMAIN):
-            runtime = getattr(config_entry, "runtime_data", None)
-            if not isinstance(runtime, IHCMapRuntimeData):
-                continue
-
-            hidden_unique_ids: set[str] = set()
-            for location in runtime.project.locations:
-                for element in location.elements:
-                    if element.kind != "function_block":
-                        continue
-                    for resource in element.function_block_resources:
-                        if (
-                            resource.direction == "inputs"
-                            and resource.linked_only_to_function_block_output
-                        ):
-                            hidden_unique_ids.add(f"ihc_input_{resource.id}")
-                        elif (
-                            resource.direction == "outputs"
-                            and resource.linked_only_to_function_block_input
-                        ):
-                            hidden_unique_ids.add(f"ihc_output_{resource.id}")
-            hidden_unique_ids_by_entry[config_entry.entry_id] = hidden_unique_ids
+        hidden_unique_ids_by_entry = {
+            config_entry.entry_id: hidden_function_block_entity_unique_ids(
+                runtime.project
+            )
+            for config_entry in hass.config_entries.async_entries(DOMAIN)
+            if isinstance(
+                runtime := getattr(config_entry, "runtime_data", None),
+                IHCMapRuntimeData,
+            )
+        }
 
         entity_registry = er.async_get(hass)
         updated = 0
