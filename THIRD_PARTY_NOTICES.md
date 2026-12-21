@@ -2,7 +2,7 @@
 
 ## ihcsdk
 
-IHC Map depends on `ihcsdk` version 2.8.14 for communication with LK IHC
+IHC Mapper depends on `ihcsdk` version 2.8.14 for communication with LK IHC
 controllers, including authentication, runtime value reads and writes, and
 resource change notifications.
 
