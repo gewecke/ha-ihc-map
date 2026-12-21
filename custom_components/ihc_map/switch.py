@@ -70,6 +70,7 @@ async def async_setup_entry(
         for resource in element.function_block_resources
         if resource.direction == "inputs"
         and resource.resource_type in FUNCTION_BLOCK_BOOLEAN_TYPES
+        and not resource.keypress_linked
     )
 
 
