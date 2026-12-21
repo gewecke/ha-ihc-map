@@ -41,9 +41,9 @@ Boolean inputs linked to known switch keypress resources, and unlinked Boolean
 inputs for now, are momentary button controls with press and release transitions
 exposed as events. Other Boolean inputs are switches, and Boolean outputs are
 binary sensors. Numeric inputs are number controls, and numeric outputs are
-sensors. Numeric temperature, humidity, illuminance, and light-level datatypes
-supply their corresponding units. Function-block entity IDs use the decimal
-resource ID.
+sensors, except `resource_light_level` outputs, which are dimmable lights.
+Numeric temperature, humidity, and illuminance datatypes supply their
+corresponding units. Function-block entity IDs use the decimal resource ID.
 
 ## Current capabilities and next steps
 
