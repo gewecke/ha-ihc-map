@@ -29,7 +29,7 @@ async def async_setup_entry(
         for element in location.elements
         if element.kind == "function_block"
         for resource in element.function_block_resources
-        if resource.direction == "inputs" and resource.keypress_linked
+        if resource.direction == "inputs" and resource.keypress_input
     )
 
 
