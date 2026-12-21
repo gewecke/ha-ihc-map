@@ -83,8 +83,7 @@ See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for the dependency notice.
 ## Project status
 
 Controller connection, location mapping, project element discovery, product
-output entities, button events, discrete product input sensors, and numeric
-climate sensor readings are implemented. Function block resource entities
-remain future work. The public repository can be installed as a custom
-integration through Home Assistant's Marketplace/HACS; a versioned release has
-not yet been published.
+outputs and inputs, function-block resource entities, link-based visibility,
+and per-device IHC link diagnostics are implemented. Open follow-up work is
+listed in [the architecture notes](docs/architecture.md). Version 0.1.27 is
+available through Home Assistant's Marketplace/HACS.
