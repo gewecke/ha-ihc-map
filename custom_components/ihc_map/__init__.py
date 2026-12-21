@@ -91,17 +91,18 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
         updated = 0
 
         for entity in tuple(entity_registry.entities.values()):
-            if (
-                entity.platform != DOMAIN
-                or entity.config_entry_id not in hidden_unique_ids_by_entry
-            ):
+            if entity.platform != DOMAIN or entity.config_entry_id is None:
+                continue
+            hidden_unique_ids = hidden_unique_ids_by_entry.get(
+                entity.config_entry_id
+            )
+            if hidden_unique_ids is None:
                 continue
 
             hidden_by = (
                 er.RegistryEntryHider.INTEGRATION
                 if entity.domain == Platform.EVENT
-                or entity.unique_id
-                in hidden_unique_ids_by_entry[entity.config_entry_id]
+                or entity.unique_id in hidden_unique_ids
                 else None
             )
             if entity.hidden_by == hidden_by:
