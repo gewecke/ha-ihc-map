@@ -53,6 +53,7 @@ class IHCProductButtonEvent(CoordinatorEntity, EventEntity):
     """Expose the press and release transitions of one IHC input as events."""
 
     _attr_has_entity_name = True
+    _attr_entity_registry_visible_default = False
 
     def __init__(
         self,
@@ -113,6 +114,7 @@ class IHCFunctionBlockInputEvent(CoordinatorEntity, EventEntity):
 
     _attr_has_entity_name = True
     _attr_device_class = EventDeviceClass.BUTTON
+    _attr_entity_registry_visible_default = False
     _attr_event_types = [ButtonEventType.PRESS_START, ButtonEventType.PRESS_END]
 
     def __init__(
