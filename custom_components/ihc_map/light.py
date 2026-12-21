@@ -14,7 +14,7 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from . import IHCMapRuntimeData
 from .const import DOMAIN, LIGHT_PRODUCT_IDS
-from .controller import IHCOutput
+from .controller import IHCFunctionBlockResource, IHCOutput
 
 
 async def async_setup_entry(
@@ -38,6 +38,15 @@ async def async_setup_entry(
         if (element.product_identifier or "").lower() in LIGHT_PRODUCT_IDS
         and output.resource_type
         in {"dataline_output", "airlink_relay", "airlink_dimming"}
+    )
+    async_add_entities(
+        IHCFunctionBlockDimmingLight(runtime, element.id, resource)
+        for location in runtime.project.locations
+        for element in location.elements
+        if element.kind == "function_block"
+        for resource in element.function_block_resources
+        if resource.direction == "outputs"
+        and resource.resource_type == "resource_light_level"
     )
 
 
@@ -129,6 +138,85 @@ class IHCProductDimmingLight(CoordinatorEntity, LightEntity):
             )
         await self.coordinator.async_request_refresh()
 
+
+class IHCFunctionBlockDimmingLight(CoordinatorEntity, LightEntity):
+    """A function-block light-level output exposed as a dimmable light."""
+
+    _attr_has_entity_name = True
+    _attr_color_mode = ColorMode.BRIGHTNESS
+    _attr_supported_color_modes = {ColorMode.BRIGHTNESS}
+
+    def __init__(
+        self,
+        runtime: IHCMapRuntimeData,
+        element_id: int,
+        resource: IHCFunctionBlockResource,
+    ) -> None:
+        """Initialize a dimmable light from its light-level output."""
+        super().__init__(runtime.output_coordinator)
+        self._runtime = runtime
+        self._resource = resource
+        self._attr_unique_id = f"ihc_output_{resource.id}"
+        self._attr_name = resource.name
+        self._attr_device_info = DeviceInfo(
+            identifiers={(DOMAIN, f"ihc_functionblock_{element_id}")}
+        )
+
+    @property
+    def suggested_object_id(self) -> str:
+        """Keep the entity ID tied to its IHC output resource ID."""
+        return f"ihc_output_{self._resource.id}"
+
+    @property
+    def available(self) -> bool:
+        """Return whether the controller supplied a numeric light level."""
+        value = self.coordinator.data.get(self._resource.id)
+        return (
+            super().available
+            and isinstance(value, (int, float))
+            and not isinstance(value, bool)
+        )
+
+    @property
+    def brightness(self) -> int:
+        """Convert IHC's 0–100 light level to Home Assistant's 0–255 value."""
+        value = self.coordinator.data.get(self._resource.id, 0)
+        if not isinstance(value, (int, float)) or isinstance(value, bool):
+            return 0
+        return max(0, min(255, round(value * 255 / 100)))
+
+    @property
+    def is_on(self) -> bool:
+        """Return whether the light level is above zero."""
+        return self.brightness > 0
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        """Set the requested brightness, or restore/full brightness."""
+        brightness = kwargs.get("brightness", self.brightness or 255)
+        value = max(0, min(100, round(brightness * 100 / 255)))
+        success = await self.hass.async_add_executor_job(
+            self._runtime.controller.set_runtime_value_int,
+            self._resource.id,
+            value,
+        )
+        if not success:
+            raise HomeAssistantError(
+                f"Unable to set IHC function-block light level {self._resource.id}"
+            )
+        await self.coordinator.async_request_refresh()
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        """Set the light level to zero."""
+        success = await self.hass.async_add_executor_job(
+            self._runtime.controller.set_runtime_value_int,
+            self._resource.id,
+            0,
+        )
+        if not success:
+            raise HomeAssistantError(
+                f"Unable to turn off IHC function-block light {self._resource.id}"
+            )
+        await self.coordinator.async_request_refresh()
 
 class IHCProductBinaryLight(CoordinatorEntity, LightEntity):
     """A Boolean output on a product classified as a light."""
