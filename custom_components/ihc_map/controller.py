@@ -57,6 +57,8 @@ class IHCFunctionBlockResource:
     direction: str
     linked: bool = False
     keypress_input: bool = False
+    linked_only_to_function_block_output: bool = False
+    linked_only_to_function_block_input: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -219,8 +221,18 @@ def fetch_project(controller: IHCController) -> IHCRunningProject:
         )
 
         keypress_source_links = _keypress_source_links(project)
+        resource_connections = _resource_connections(project)
+        function_block_input_ids, function_block_output_ids = (
+            _function_block_resource_ids(project)
+        )
         locations = tuple(
-            _parse_location(group, keypress_source_links)
+            _parse_location(
+                group,
+                keypress_source_links,
+                resource_connections,
+                function_block_input_ids,
+                function_block_output_ids,
+            )
             for group in groups.findall("./group")
             if group.attrib.get("id")
         )
@@ -269,14 +281,60 @@ def _keypress_source_links(project: ElementTree.Element) -> set[frozenset[int]]:
     return links
 
 
+def _resource_connections(
+    project: ElementTree.Element,
+) -> dict[int, set[int]]:
+    """Build an undirected adjacency map for project resource links."""
+    connections: dict[int, set[int]] = {}
+    for link in project.iter():
+        if link.tag not in {"link_to_resource", "link_from_resource"}:
+            continue
+        left = _resource_id(link.attrib.get("id", ""))
+        right = _resource_id(link.attrib.get("link", ""))
+        if left is None or right is None or left == right:
+            continue
+        connections.setdefault(left, set()).add(right)
+        connections.setdefault(right, set()).add(left)
+    return connections
+
+
+def _function_block_resource_ids(
+    project: ElementTree.Element,
+) -> tuple[set[int], set[int]]:
+    """Collect function-block input and output resource IDs across the project."""
+    input_ids: set[int] = set()
+    output_ids: set[int] = set()
+    for function_block in project.iter("functionblock"):
+        for direction, resource_ids in (
+            ("inputs", input_ids),
+            ("outputs", output_ids),
+        ):
+            group = function_block.find(f"./{direction}")
+            if group is None:
+                continue
+            for resource in group.iter():
+                if resource is group or not resource.tag.startswith("resource_"):
+                    continue
+                resource_id = _resource_id(resource.attrib.get("id", ""))
+                if resource_id is not None:
+                    resource_ids.add(resource_id)
+    return input_ids, output_ids
+
+
 def _parse_location(
     group: ElementTree.Element,
     keypress_source_links: set[frozenset[int]] | None = None,
+    resource_connections: dict[int, set[int]] | None = None,
+    function_block_input_ids: set[int] | None = None,
+    function_block_output_ids: set[int] | None = None,
 ) -> IHCLocation:
     """Read products and function blocks assigned to one project location."""
     location_id = group.attrib["id"]
     elements: list[IHCElement] = []
     keypress_source_links = keypress_source_links or set()
+    resource_connections = resource_connections or {}
+    function_block_input_ids = function_block_input_ids or set()
+    function_block_output_ids = function_block_output_ids or set()
 
     def visit(parent: ElementTree.Element) -> None:
         for node in parent:
@@ -395,12 +453,9 @@ def _parse_location(
                         resource_id = _resource_id(resource.attrib.get("id", ""))
                         if resource_id is None or not resource.tag.startswith("resource_"):
                             continue
-                        incoming_links: set[frozenset[int]] = set()
-                        for link in resource.iter("link_to_resource"):
-                            left = _resource_id(link.attrib.get("id", ""))
-                            right = _resource_id(link.attrib.get("link", ""))
-                            if left is not None and right is not None:
-                                incoming_links.add(frozenset((left, right)))
+                        linked_resource_ids = resource_connections.get(
+                            resource_id, set()
+                        )
                         typed_resources.append(
                             IHCFunctionBlockResource(
                                 id=resource_id,
@@ -408,16 +463,30 @@ def _parse_location(
                                 or resource.tag,
                                 resource_type=resource.tag,
                                 direction=direction,
-                                linked=bool(incoming_links),
+                                linked=bool(linked_resource_ids),
                                 keypress_input=(
                                     direction == "inputs"
                                     and resource.tag == "resource_input"
                                     and (
-                                        not incoming_links
+                                        not linked_resource_ids
                                         or bool(
-                                            incoming_links & keypress_source_links
+                                            {
+                                                frozenset((resource_id, linked_id))
+                                                for linked_id in linked_resource_ids
+                                            }
+                                            & keypress_source_links
                                         )
                                     )
+                                ),
+                                linked_only_to_function_block_output=(
+                                    direction == "inputs"
+                                    and bool(linked_resource_ids)
+                                    and linked_resource_ids <= function_block_output_ids
+                                ),
+                                linked_only_to_function_block_input=(
+                                    direction == "outputs"
+                                    and bool(linked_resource_ids)
+                                    and linked_resource_ids <= function_block_input_ids
                                 ),
                             )
                         )
