@@ -45,5 +45,11 @@
     "error": {
       "cannot_connect": "Could not connect to the controller or read its project."
     }
+  },
+  "services": {
+    "apply_visibility_rules": {
+      "name": "Apply visibility rules",
+      "description": "Reapply the current IHC Map visibility rules to all IHC Map entities. This overrides manual visibility choices for those entities."
+    }
   }
 }
