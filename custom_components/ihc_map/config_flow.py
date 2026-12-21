@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -22,6 +23,8 @@ from .controller import (
     controller_url,
     project_entry_title,
 )
+
+_LOGGER = logging.getLogger(__name__)
 
 
 def _location_field_label(name: str, used_fields: dict[str, str]) -> str:
@@ -67,6 +70,9 @@ class IHCMapConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             except ControllerProjectError:
                 errors["base"] = "invalid_project"
             except Exception:  # noqa: BLE001
+                _LOGGER.exception(
+                    "Unexpected error while configuring the IHC controller"
+                )
                 errors["base"] = "cannot_connect"
             else:
                 await self.async_set_unique_id(urlsplit(url).netloc.lower())
@@ -120,6 +126,9 @@ class IHCMapConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             except ControllerProjectError:
                 errors["base"] = "invalid_project"
             except Exception:  # noqa: BLE001
+                _LOGGER.exception(
+                    "Unexpected error while reconfiguring the IHC controller"
+                )
                 errors["base"] = "cannot_connect"
             else:
                 unique_id = urlsplit(url).netloc.lower()
@@ -252,6 +261,7 @@ class IHCMapOptionsFlow(config_entries.OptionsFlow):
             project = getattr(runtime_data, "project", None)
             self._locations = getattr(project, "locations", ())
         except Exception:  # noqa: BLE001
+            _LOGGER.exception("Unexpected error while loading IHC location mappings")
             errors["base"] = "cannot_connect"
             runtime_data = getattr(self.config_entry, "runtime_data", None)
             project = getattr(runtime_data, "project", None)
