@@ -10,6 +10,7 @@ from defusedxml import ElementTree
 from ihcsdk.ihccontroller import IHCController
 from requests.adapters import HTTPAdapter
 
+from .const import BUTTON_PRODUCT_IDS
 from .product_catalog import product_model
 
 
@@ -51,6 +52,8 @@ class IHCFunctionBlockResource:
     name: str
     resource_type: str
     direction: str
+    linked: bool = False
+    keypress_linked: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -205,8 +208,9 @@ def fetch_project(controller: IHCController) -> IHCRunningProject:
             else ""
         )
 
+        keypress_source_links = _keypress_source_links(project)
         locations = tuple(
-            _parse_location(group)
+            _parse_location(group, keypress_source_links)
             for group in groups.findall("./group")
             if group.attrib.get("id")
         )
@@ -223,7 +227,38 @@ def fetch_project(controller: IHCController) -> IHCRunningProject:
     )
 
 
-def _parse_location(group: ElementTree.Element) -> IHCLocation:
+def _keypress_source_links(project: ElementTree.Element) -> set[frozenset[int]]:
+    """Find link pairs sourced by known switch keypress resources."""
+    input_tags = {
+        "dataline_input",
+        "airlink_input",
+        "airlink_dimmer_increase",
+        "airlink_dimmer_decrease",
+        "resource_input",
+    }
+    links: set[frozenset[int]] = set()
+    for product in project.iter():
+        if (
+            not product.tag.startswith("product_")
+            or product.attrib.get("product_identifier", "").lower()
+            not in BUTTON_PRODUCT_IDS
+        ):
+            continue
+        for resource in product.iter():
+            if resource.tag not in input_tags:
+                continue
+            for link in resource.findall("./link_from_resource"):
+                left = _resource_id(link.attrib.get("id", ""))
+                right = _resource_id(link.attrib.get("link", ""))
+                if left is not None and right is not None:
+                    links.add(frozenset((left, right)))
+    return links
+
+
+def _parse_location(
+    group: ElementTree.Element,
+    keypress_source_links: set[frozenset[int]] | None = None,
+) -> IHCLocation:
     """Read products and function blocks assigned to one project location."""
     location_id = group.attrib["id"]
     elements: list[IHCElement] = []
@@ -329,6 +364,7 @@ def _parse_location(group: ElementTree.Element) -> IHCLocation:
                 else ()
             )
             function_block_resources: tuple[IHCFunctionBlockResource, ...] = ()
+            keypress_source_links = keypress_source_links or set()
             if kind == "function_block":
                 typed_resources: list[IHCFunctionBlockResource] = []
                 for direction in ("inputs", "outputs"):
@@ -345,6 +381,12 @@ def _parse_location(group: ElementTree.Element) -> IHCLocation:
                         resource_id = _resource_id(resource.attrib.get("id", ""))
                         if resource_id is None or not resource.tag.startswith("resource_"):
                             continue
+                        incoming_links: set[frozenset[int]] = set()
+                        for link in resource.iter("link_to_resource"):
+                            left = _resource_id(link.attrib.get("id", ""))
+                            right = _resource_id(link.attrib.get("link", ""))
+                            if left is not None and right is not None:
+                                incoming_links.add(frozenset((left, right)))
                         typed_resources.append(
                             IHCFunctionBlockResource(
                                 id=resource_id,
@@ -352,6 +394,12 @@ def _parse_location(group: ElementTree.Element) -> IHCLocation:
                                 or resource.tag,
                                 resource_type=resource.tag,
                                 direction=direction,
+                                linked=bool(incoming_links),
+                                keypress_linked=(
+                                    direction == "inputs"
+                                    and resource.tag == "resource_input"
+                                    and bool(incoming_links & keypress_source_links)
+                                ),
                             )
                         )
                 function_block_resources = tuple(typed_resources)
