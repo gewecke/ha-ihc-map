@@ -53,7 +53,7 @@ class IHCFunctionBlockResource:
     resource_type: str
     direction: str
     linked: bool = False
-    keypress_linked: bool = False
+    keypress_input: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -395,10 +395,15 @@ def _parse_location(
                                 resource_type=resource.tag,
                                 direction=direction,
                                 linked=bool(incoming_links),
-                                keypress_linked=(
+                                keypress_input=(
                                     direction == "inputs"
                                     and resource.tag == "resource_input"
-                                    and bool(incoming_links & keypress_source_links)
+                                    and (
+                                        not incoming_links
+                                        or bool(
+                                            incoming_links & keypress_source_links
+                                        )
+                                    )
                                 ),
                             )
                         )
