@@ -142,8 +142,8 @@ with a bounded release path; do not use `cycle_bool_value`.
 
 ## References
 
-- Current dependency pin: `custom_components/ihc_map/manifest.json`.
-- Current connection and TLS setup: `custom_components/ihc_map/controller.py`.
-- Current output snapshot and notification flow: `custom_components/ihc_map/__init__.py` and `custom_components/ihc_map/coordinator.py`.
+- Current dependency pin: `custom_components/ihc_mapper/manifest.json`.
+- Current connection and TLS setup: `custom_components/ihc_mapper/controller.py`.
+- Current output snapshot and notification flow: `custom_components/ihc_mapper/__init__.py` and `custom_components/ihc_mapper/coordinator.py`.
 - HCS source reviewed: `outputs/HCS/HCS/ControllerClient.swift`, `ControllerConnectionManager.swift`, `ControllerTransportPool.swift`, `ControllerServerProfiles.swift`, and subscription consumers in `HCSApp.swift`.
 - Pinned SDK source: [PythonIhcSdk v2.8.14](https://github.com/dingusdk/PythonIhcSdk/tree/v2.8.14).
