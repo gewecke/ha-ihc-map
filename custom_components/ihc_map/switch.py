@@ -21,12 +21,18 @@ from .const import (
     SIREN_PRODUCT_IDS,
     VALVE_PRODUCT_IDS,
 )
-from .controller import IHCOutput
+from .controller import IHCFunctionBlockResource, IHCOutput
 
 BOOLEAN_OUTPUT_TYPES = {
     "dataline_output",
     "airlink_relay",
     "light_indication",
+}
+FUNCTION_BLOCK_BOOLEAN_TYPES = {
+    "resource_input",
+    "resource_output",
+    "resource_flag",
+    "resource_holiday",
 }
 
 
@@ -55,6 +61,15 @@ async def async_setup_entry(
         and (element.product_identifier or "").lower() not in FAN_PRODUCT_IDS
         for output in element.outputs
         if output.resource_type in BOOLEAN_OUTPUT_TYPES
+    )
+    async_add_entities(
+        IHCFunctionBlockInputSwitch(runtime, element.id, resource)
+        for location in runtime.project.locations
+        for element in location.elements
+        if element.kind == "function_block"
+        for resource in element.function_block_resources
+        if resource.direction == "inputs"
+        and resource.resource_type in FUNCTION_BLOCK_BOOLEAN_TYPES
     )
 
 
@@ -123,3 +138,63 @@ class IHCProductOutputSwitch(
                 f"Unable to turn off IHC output {self._output.id}"
             )
         await self.coordinator.async_request_refresh()
+
+
+class IHCFunctionBlockInputSwitch(CoordinatorEntity, SwitchEntity):
+    """Writable Boolean function-block input."""
+
+    _attr_has_entity_name = True
+    _attr_device_class = SwitchDeviceClass.SWITCH
+
+    def __init__(
+        self,
+        runtime: IHCMapRuntimeData,
+        element_id: int,
+        resource: IHCFunctionBlockResource,
+    ) -> None:
+        """Initialize a generic function-block switch input."""
+        super().__init__(runtime.input_coordinator)
+        self._runtime = runtime
+        self._resource = resource
+        self._attr_unique_id = f"ihc_input_{resource.id}"
+        self._attr_name = resource.name
+        self._attr_device_info = DeviceInfo(
+            identifiers={(DOMAIN, f"ihc_functionblock_{element_id}")}
+        )
+
+    @property
+    def suggested_object_id(self) -> str:
+        """Use the stable resource ID for the Home Assistant entity ID."""
+        return f"ihc_input_{self._resource.id}"
+
+    @property
+    def available(self) -> bool:
+        """Return whether the controller supplied a Boolean state."""
+        value = self.coordinator.data.get(self._resource.id)
+        return super().available and isinstance(value, (bool, int)) and value in (0, 1)
+
+    @property
+    def is_on(self) -> bool:
+        """Return the latest input value."""
+        return bool(self.coordinator.data.get(self._resource.id, False))
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        """Set the input resource to true."""
+        await self._set_value(True)
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        """Set the input resource to false."""
+        await self._set_value(False)
+
+    async def _set_value(self, value: bool) -> None:
+        success = await self.hass.async_add_executor_job(
+            self._runtime.controller.set_runtime_value_bool,
+            self._resource.id,
+            value,
+        )
+        if not success:
+            raise HomeAssistantError(
+                f"Unable to set IHC function-block input {self._resource.id}"
+            )
+        await self.coordinator.async_request_refresh()
+
