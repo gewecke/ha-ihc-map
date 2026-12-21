@@ -11,6 +11,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.restore_state import RestoreEntity
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from . import IHCMapRuntimeData
@@ -89,7 +90,7 @@ def light_entity(
     return IHCProductDimmingLight(runtime, element_id, output, main_entity=main_entity)
 
 
-class IHCProductDimmingLight(CoordinatorEntity, LightEntity):
+class IHCProductDimmingLight(CoordinatorEntity, LightEntity, RestoreEntity):
     """An IHC product output with a 0–100 light level."""
 
     _attr_has_entity_name = True
@@ -108,12 +109,26 @@ class IHCProductDimmingLight(CoordinatorEntity, LightEntity):
         super().__init__(runtime.output_coordinator)
         self._runtime = runtime
         self._output = output
+        self._last_non_zero_brightness: int | None = None
         self._attr_unique_id = f"ihc_output_{output.id}"
         if not main_entity:
             self._attr_name = output.name
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, f"ihc_product_{element_id}")}
         )
+
+    async def async_added_to_hass(self) -> None:
+        """Restore the most recent non-zero brightness after a restart."""
+        await super().async_added_to_hass()
+        if (last_state := await self.async_get_last_state()) is None:
+            return
+        brightness = last_state.attributes.get("brightness")
+        if (
+            isinstance(brightness, int)
+            and not isinstance(brightness, bool)
+            and brightness > 0
+        ):
+            self._last_non_zero_brightness = min(255, brightness)
 
     @property
     def suggested_object_id(self) -> str:
@@ -127,17 +142,21 @@ class IHCProductDimmingLight(CoordinatorEntity, LightEntity):
 
     @property
     def brightness(self) -> int:
-        """Return the IHC 0–100 level as Home Assistant's 0–255 value."""
+        """Return the live level, or the last non-zero level while switched off."""
         level = _current_ihc_level(self.coordinator.data, self._output.id)
-        return _ihc_level_to_brightness(level or 0)
+        if level is None or level == 0:
+            return self._last_non_zero_brightness or 0
+        self._last_non_zero_brightness = _ihc_level_to_brightness(level)
+        return self._last_non_zero_brightness
 
     @property
     def is_on(self) -> bool:
-        """Return whether the light level is above zero."""
-        return self.brightness > 0
+        """Return whether the controller's current light level is above zero."""
+        level = _current_ihc_level(self.coordinator.data, self._output.id)
+        return level is not None and level > 0
 
     async def async_turn_on(self, **kwargs: Any) -> None:
-        """Set the output to the requested level or full brightness."""
+        """Set requested brightness or restore the last non-zero brightness."""
         requested_brightness = kwargs.get("brightness")
         if requested_brightness is not None:
             value = _brightness_to_ihc_level(requested_brightness)
@@ -145,7 +164,14 @@ class IHCProductDimmingLight(CoordinatorEntity, LightEntity):
             current_level = _current_ihc_level(
                 self.coordinator.data, self._output.id
             )
-            value = current_level if current_level else 100
+            if current_level is not None and current_level > 0:
+                value = current_level
+            elif self._last_non_zero_brightness is not None:
+                value = _brightness_to_ihc_level(self._last_non_zero_brightness)
+            else:
+                value = 100
+        if value > 0:
+            self._last_non_zero_brightness = _ihc_level_to_brightness(value)
         success = await self.hass.async_add_executor_job(
             self._runtime.controller.set_runtime_value_int, self._output.id, value
         )
@@ -156,7 +182,10 @@ class IHCProductDimmingLight(CoordinatorEntity, LightEntity):
         await self.coordinator.async_request_refresh()
 
     async def async_turn_off(self, **kwargs: Any) -> None:
-        """Set the output to zero."""
+        """Set the output to zero while retaining its current brightness."""
+        current_level = _current_ihc_level(self.coordinator.data, self._output.id)
+        if current_level is not None and current_level > 0:
+            self._last_non_zero_brightness = _ihc_level_to_brightness(current_level)
         success = await self.hass.async_add_executor_job(
             self._runtime.controller.set_runtime_value_int, self._output.id, 0
         )
@@ -167,7 +196,7 @@ class IHCProductDimmingLight(CoordinatorEntity, LightEntity):
         await self.coordinator.async_request_refresh()
 
 
-class IHCFunctionBlockDimmingLight(CoordinatorEntity, LightEntity):
+class IHCFunctionBlockDimmingLight(CoordinatorEntity, LightEntity, RestoreEntity):
     """A function-block light-level output exposed as a dimmable light."""
 
     _attr_has_entity_name = True
@@ -184,6 +213,7 @@ class IHCFunctionBlockDimmingLight(CoordinatorEntity, LightEntity):
         super().__init__(runtime.output_coordinator)
         self._runtime = runtime
         self._resource = resource
+        self._last_non_zero_brightness: int | None = None
         self._attr_unique_id = f"ihc_output_{resource.id}"
         self._attr_name = resource.name
         self._attr_entity_registry_visible_default = (
@@ -192,6 +222,19 @@ class IHCFunctionBlockDimmingLight(CoordinatorEntity, LightEntity):
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, f"ihc_functionblock_{element_id}")}
         )
+
+    async def async_added_to_hass(self) -> None:
+        """Restore the most recent non-zero brightness after a restart."""
+        await super().async_added_to_hass()
+        if (last_state := await self.async_get_last_state()) is None:
+            return
+        brightness = last_state.attributes.get("brightness")
+        if (
+            isinstance(brightness, int)
+            and not isinstance(brightness, bool)
+            and brightness > 0
+        ):
+            self._last_non_zero_brightness = min(255, brightness)
 
     @property
     def suggested_object_id(self) -> str:
@@ -210,17 +253,21 @@ class IHCFunctionBlockDimmingLight(CoordinatorEntity, LightEntity):
 
     @property
     def brightness(self) -> int:
-        """Convert IHC's 0–100 light level to Home Assistant's 0–255 value."""
+        """Return the live level, or the last non-zero level while switched off."""
         level = _current_ihc_level(self.coordinator.data, self._resource.id)
-        return _ihc_level_to_brightness(level or 0)
+        if level is None or level == 0:
+            return self._last_non_zero_brightness or 0
+        self._last_non_zero_brightness = _ihc_level_to_brightness(level)
+        return self._last_non_zero_brightness
 
     @property
     def is_on(self) -> bool:
-        """Return whether the light level is above zero."""
-        return self.brightness > 0
+        """Return whether the controller's current light level is above zero."""
+        level = _current_ihc_level(self.coordinator.data, self._resource.id)
+        return level is not None and level > 0
 
     async def async_turn_on(self, **kwargs: Any) -> None:
-        """Set the requested brightness, or restore/full brightness."""
+        """Set requested brightness or restore the last non-zero brightness."""
         requested_brightness = kwargs.get("brightness")
         if requested_brightness is not None:
             value = _brightness_to_ihc_level(requested_brightness)
@@ -228,7 +275,14 @@ class IHCFunctionBlockDimmingLight(CoordinatorEntity, LightEntity):
             current_level = _current_ihc_level(
                 self.coordinator.data, self._resource.id
             )
-            value = current_level if current_level else 100
+            if current_level is not None and current_level > 0:
+                value = current_level
+            elif self._last_non_zero_brightness is not None:
+                value = _brightness_to_ihc_level(self._last_non_zero_brightness)
+            else:
+                value = 100
+        if value > 0:
+            self._last_non_zero_brightness = _ihc_level_to_brightness(value)
         success = await self.hass.async_add_executor_job(
             self._runtime.controller.set_runtime_value_int,
             self._resource.id,
@@ -241,7 +295,10 @@ class IHCFunctionBlockDimmingLight(CoordinatorEntity, LightEntity):
         await self.coordinator.async_request_refresh()
 
     async def async_turn_off(self, **kwargs: Any) -> None:
-        """Set the light level to zero."""
+        """Set the light level to zero while retaining its current brightness."""
+        current_level = _current_ihc_level(self.coordinator.data, self._resource.id)
+        if current_level is not None and current_level > 0:
+            self._last_non_zero_brightness = _ihc_level_to_brightness(current_level)
         success = await self.hass.async_add_executor_job(
             self._runtime.controller.set_runtime_value_int,
             self._resource.id,

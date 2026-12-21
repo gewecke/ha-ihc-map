@@ -1,12 +1,17 @@
 {
   "domain": "ihc_mapper",
   "name": "IHC Mapper",
-  "codeowners": ["@Gewecke-Studios", "@gewecke"],
+  "codeowners": [
+    "@Gewecke-Studios",
+    "@gewecke"
+  ],
   "config_flow": true,
   "documentation": "https://github.com/gewecke/ha-ihc-map",
   "issue_tracker": "https://github.com/gewecke/ha-ihc-map/issues",
   "integration_type": "hub",
   "iot_class": "local_push",
-  "requirements": ["ihcsdk==2.8.14"],
-  "version": "0.1.28"
+  "requirements": [
+    "ihcsdk==2.8.14"
+  ],
+  "version": "0.1.29"
 }
