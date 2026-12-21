@@ -37,21 +37,25 @@ attached to the product device and its mapped area. A product's sole output is
 unnamed so Home Assistant can show it as the device's main entity.
 
 Function-block resources are mapped by their resource datatype and direction.
-Boolean inputs linked to known switch keypress resources, and unlinked Boolean
-inputs for now, are momentary button controls with press and release transitions
-exposed as events. Other Boolean inputs are switches, and Boolean outputs are
-binary sensors. Numeric inputs are number controls, and numeric outputs are
-sensors, except `resource_light_level` outputs, which are dimmable lights.
-Numeric temperature, humidity, and illuminance datatypes supply their
-corresponding units. Function-block entity IDs use the decimal resource ID.
+Known button product inputs are exposed as both momentary Home Assistant
+button controls and event entities. The button control simulates a short press
+in the controller; the event entity reports press and release transitions.
+Function-block Boolean inputs linked to known switch keypress resources, and
+unlinked Boolean inputs for now, are also button controls with event entities.
+Other Boolean inputs are switches, and Boolean outputs are binary sensors.
+Numeric inputs are number controls, and numeric outputs are sensors, except
+`resource_light_level` outputs, which are dimmable lights. Numeric temperature,
+humidity, and illuminance datatypes supply their corresponding units.
+Function-block entity IDs use the decimal resource ID.
 
 ## Current capabilities and next steps
 
 - Discover IHC locations, products, function blocks, and their resources.
 - Let the user map IHC locations to Home Assistant areas.
 - Expose supported product outputs as native Home Assistant entities.
-- Expose known button product inputs as Home Assistant button event entities,
-  with separate press and release events and stable resource based entity IDs.
+- Expose known button product inputs as Home Assistant button controls and
+  event entities, with separate press and release events and stable resource
+  based entity IDs.
 - Expose supported discrete sensor inputs as binary sensors.
 - Expose product temperature, humidity, and illuminance readings as sensors.
 - Expose Boolean and numeric function-block inputs and outputs by datatype.
