@@ -37,6 +37,7 @@ PLATFORMS = [
     Platform.BINARY_SENSOR,
     Platform.EVENT,
     Platform.LIGHT,
+    Platform.NUMBER,
     Platform.SENSOR,
     Platform.SWITCH,
     Platform.SIREN,
@@ -128,6 +129,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         if element.kind == "product"
         for output in element.outputs
     }
+    output_ids.update(
+        resource.id
+        for location in project.locations
+        for element in location.elements
+        if element.kind == "function_block"
+        for resource in element.function_block_resources
+        if resource.direction == "outputs"
+    )
     input_ids = {
         input_resource.id
         for location in project.locations
@@ -138,6 +147,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         )
         for input_resource in element.inputs
     }
+    input_ids.update(
+        resource.id
+        for location in project.locations
+        for element in location.elements
+        if element.kind == "function_block"
+        for resource in element.function_block_resources
+        if resource.direction == "inputs"
+    )
 
     async def async_update_outputs() -> dict[int, bool | int | float]:
         try:
@@ -150,7 +167,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     output_coordinator = DataUpdateCoordinator(
         hass,
         _LOGGER,
-        name=f"{DOMAIN} product outputs",
+        name=f"{DOMAIN} outputs",
         config_entry=entry,
         update_method=async_update_outputs,
         # Controller notifications update states immediately. Keep a slow
@@ -172,7 +189,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     input_coordinator = DataUpdateCoordinator(
         hass,
         _LOGGER,
-        name=f"{DOMAIN} product inputs",
+        name=f"{DOMAIN} inputs",
         config_entry=entry,
         update_method=async_update_inputs,
     )
