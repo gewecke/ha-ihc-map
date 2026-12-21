@@ -16,7 +16,7 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from . import IHCMapRuntimeData
 from .const import BUTTON_PRODUCT_IDS, DOMAIN
-from .controller import IHCInput
+from .controller import IHCFunctionBlockResource, IHCInput
 
 
 async def async_setup_entry(
@@ -38,6 +38,14 @@ async def async_setup_entry(
         if element.kind == "product"
         and (element.product_identifier or "").lower() in BUTTON_PRODUCT_IDS
         for input_resource in element.inputs
+    )
+    async_add_entities(
+        IHCFunctionBlockInputEvent(runtime, element.id, resource)
+        for location in runtime.project.locations
+        for element in location.elements
+        if element.kind == "function_block"
+        for resource in element.function_block_resources
+        if resource.direction == "inputs" and resource.keypress_linked
     )
 
 
@@ -96,5 +104,52 @@ class IHCProductButtonEvent(CoordinatorEntity, EventEntity):
                         else ButtonEventType.PRESS_END
                     )
                     self._trigger_event(event_type)
+            self._last_value = value
+        super()._handle_coordinator_update()
+
+
+class IHCFunctionBlockInputEvent(CoordinatorEntity, EventEntity):
+    """Expose transitions on a keypress-linked function-block input."""
+
+    _attr_has_entity_name = True
+    _attr_device_class = EventDeviceClass.BUTTON
+    _attr_event_types = [ButtonEventType.PRESS_START, ButtonEventType.PRESS_END]
+
+    def __init__(
+        self,
+        runtime: IHCMapRuntimeData,
+        element_id: int,
+        resource: IHCFunctionBlockResource,
+    ) -> None:
+        """Initialize an event observer with a separate stable ID suffix."""
+        super().__init__(runtime.input_coordinator)
+        self._resource = resource
+        initial_value = runtime.input_coordinator.data.get(resource.id)
+        self._last_value: bool | None = (
+            initial_value if isinstance(initial_value, bool) else None
+        )
+        self._attr_unique_id = f"ihc_input_{resource.id}_events"
+        self._attr_name = f"{resource.name} Events"
+        self._attr_device_info = DeviceInfo(
+            identifiers={(DOMAIN, f"ihc_functionblock_{element_id}")}
+        )
+
+    @property
+    def suggested_object_id(self) -> str:
+        """Keep the event entity ID tied to its resource ID."""
+        return f"ihc_input_{self._resource.id}_events"
+
+    @callback
+    def _handle_coordinator_update(self) -> None:
+        """Translate each Boolean transition into a press or release event."""
+        value = self.coordinator.data.get(self._resource.id)
+        if isinstance(value, bool) and value != self._last_value:
+            if self._last_value is not None:
+                event_type = (
+                    ButtonEventType.PRESS_START
+                    if value
+                    else ButtonEventType.PRESS_END
+                )
+                self._trigger_event(event_type)
             self._last_value = value
         super()._handle_coordinator_update()
