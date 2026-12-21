@@ -44,6 +44,16 @@ class IHCInput:
 
 
 @dataclass(frozen=True, slots=True)
+class IHCFunctionBlockResource:
+    """A typed, externally visible function-block resource."""
+
+    id: int
+    name: str
+    resource_type: str
+    direction: str
+
+
+@dataclass(frozen=True, slots=True)
 class IHCElement:
     """A product or function block declared in one IHC location."""
 
@@ -54,6 +64,7 @@ class IHCElement:
     product_identifier: str | None = None
     outputs: tuple[IHCOutput, ...] = ()
     inputs: tuple[IHCInput, ...] = ()
+    function_block_resources: tuple[IHCFunctionBlockResource, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -317,6 +328,34 @@ def _parse_location(group: ElementTree.Element) -> IHCLocation:
                 if kind == "product"
                 else ()
             )
+            function_block_resources: tuple[IHCFunctionBlockResource, ...] = ()
+            if kind == "function_block":
+                typed_resources: list[IHCFunctionBlockResource] = []
+                for direction in ("inputs", "outputs"):
+                    resource_group = node.find(f"./{direction}")
+                    if resource_group is None:
+                        continue
+                    for resource in resource_group.iter():
+                        if resource is resource_group or resource.tag in {
+                            "settings",
+                            "internalsettings",
+                            "scenes",
+                        }:
+                            continue
+                        resource_id = _resource_id(resource.attrib.get("id", ""))
+                        if resource_id is None or not resource.tag.startswith("resource_"):
+                            continue
+                        typed_resources.append(
+                            IHCFunctionBlockResource(
+                                id=resource_id,
+                                name=resource.attrib.get("name", "").strip()
+                                or resource.tag,
+                                resource_type=resource.tag,
+                                direction=direction,
+                            )
+                        )
+                function_block_resources = tuple(typed_resources)
+
             elements.append(
                 IHCElement(
                     id=element_id,
@@ -326,6 +365,7 @@ def _parse_location(group: ElementTree.Element) -> IHCLocation:
                     product_identifier=product_identifier,
                     outputs=outputs,
                     inputs=inputs,
+                    function_block_resources=function_block_resources,
                 )
             )
 
