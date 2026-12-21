@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from .controller import IHCRunningProject, IHCFunctionBlockResource
+from .controller import IHCFunctionBlockResource, IHCRunningProject
 
 
 def function_block_resource_hidden_by_default(
@@ -30,6 +30,8 @@ def hidden_function_block_entity_unique_ids(
             for resource in element.function_block_resources:
                 if not function_block_resource_hidden_by_default(resource):
                     continue
-                prefix = "ihc_input_" if resource.direction == "inputs" else "ihc_output_"
+                prefix = (
+                    "ihc_input_" if resource.direction == "inputs" else "ihc_output_"
+                )
                 hidden.add(f"{prefix}{resource.id}")
     return hidden
