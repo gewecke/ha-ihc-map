@@ -18,13 +18,12 @@ from . import IHCMapRuntimeData
 from .const import DOMAIN
 from .controller import IHCFunctionBlockResource
 
-INTEGER_TYPES = {"resource_integer", "resource_counter"}
+INTEGER_TYPES = {"resource_integer", "resource_counter", "resource_light_level"}
 FLOAT_TYPES = {
     "resource_floating_point",
     "resource_temperature",
     "resource_light",
     "resource_humidity_level",
-    "resource_light_level",
 }
 NUMERIC_TYPES = INTEGER_TYPES | FLOAT_TYPES
 
@@ -68,12 +67,16 @@ class IHCFunctionBlockInputNumber(CoordinatorEntity, NumberEntity):
             identifiers={(DOMAIN, f"ihc_functionblock_{element_id}")}
         )
         resource_type = resource.resource_type
-        self._attr_native_min_value = (
-            -2_147_483_648 if resource_type in INTEGER_TYPES else -1_000_000
-        )
-        self._attr_native_max_value = (
-            2_147_483_647 if resource_type in INTEGER_TYPES else 1_000_000
-        )
+        if resource_type == "resource_light_level":
+            self._attr_native_min_value = 0
+            self._attr_native_max_value = 100
+        else:
+            self._attr_native_min_value = (
+                -2_147_483_648 if resource_type in INTEGER_TYPES else -1_000_000
+            )
+            self._attr_native_max_value = (
+                2_147_483_647 if resource_type in INTEGER_TYPES else 1_000_000
+            )
         self._attr_native_step = 1 if resource_type in INTEGER_TYPES else 0.1
         if resource_type == "resource_temperature":
             self._attr_native_unit_of_measurement = UnitOfTemperature.CELSIUS
