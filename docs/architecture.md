@@ -46,7 +46,7 @@ steps.
 - The existing Home Assistant integration uses the `ihcsdk` controller
   wrapper. Its controller wrapper owns one `IHCSoapClient`, which owns one
   `requests.Session`; project download and later operations use that session.
-- The SDK's HTTPS implementation pins a bundled certificate. The IHC Map
+- The SDK's HTTPS implementation pins a bundled certificate. The IHC Mapper
   integration therefore needs a controller-scoped TLS adapter that accepts
   the configured controller's self-signed certificate while retaining the
   SDK's session and pool.
@@ -165,8 +165,8 @@ runtime representations and value options need explicit handling.
   connected exclusively to function-block outputs or a function-block output
   is connected exclusively to function-block inputs, in which cases those
   entities are hidden.
-- The `ihc_map.apply_visibility_rules` developer action reapplies current
-  defaults to existing IHC Map entities. It changes visibility only and
+- The `ihc_mapper.apply_visibility_rules` developer action reapplies current
+  defaults to existing IHC Mapper entities. It changes visibility only and
   intentionally overrides manual visibility choices for those entities.
 - Revisit the HCS communication implementation as a reference, and consider an
   HCS-inspired Python client or an `ihcsdk` fork only if we encounter concrete
@@ -180,7 +180,7 @@ the source comparison and recommended triggers for revisiting this decision.
 ## Current package shape
 
 ```text
-custom_components/ihc_map/
+custom_components/ihc_mapper/
   __init__.py          # config-entry connection lifecycle
   config_flow.py       # controller setup and area mapping
   controller.py        # pooled SDK client and project location discovery
