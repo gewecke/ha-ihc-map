@@ -25,7 +25,6 @@ FUNCTION_BLOCK_NUMERIC_TYPES = {
     "resource_temperature",
     "resource_light",
     "resource_humidity_level",
-    "resource_light_level",
 }
 
 
@@ -163,8 +162,6 @@ class IHCFunctionBlockOutputSensor(CoordinatorEntity, SensorEntity):
         elif resource.resource_type == "resource_light":
             self._attr_device_class = SensorDeviceClass.ILLUMINANCE
             self._attr_native_unit_of_measurement = LIGHT_LUX
-        elif resource.resource_type == "resource_light_level":
-            self._attr_native_unit_of_measurement = PERCENTAGE
 
     @property
     def suggested_object_id(self) -> str:
