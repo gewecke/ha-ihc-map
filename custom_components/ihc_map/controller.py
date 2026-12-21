@@ -36,6 +36,7 @@ class IHCOutput:
     id: int
     name: str
     resource_type: str
+    linked_resource_ids: tuple[int, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -45,6 +46,7 @@ class IHCInput:
     id: int
     name: str
     resource_type: str
+    linked_resource_ids: tuple[int, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -56,6 +58,7 @@ class IHCFunctionBlockResource:
     resource_type: str
     direction: str
     linked: bool = False
+    linked_resource_ids: tuple[int, ...] = ()
     keypress_input: bool = False
     linked_only_to_function_block_output: bool = False
     linked_only_to_function_block_input: bool = False
@@ -415,6 +418,9 @@ def _parse_location(
                         name=resource.attrib.get("name", "").strip()
                         or resource.tag,
                         resource_type=resource.tag,
+                        linked_resource_ids=tuple(
+                            sorted(resource_connections.get(resource_id, set()))
+                        ),
                     )
                     for resource in node.iter()
                     if resource is not node
@@ -460,6 +466,9 @@ def _parse_location(
                         name=resource.attrib.get("name", "").strip()
                         or resource.tag,
                         resource_type=resource.tag,
+                        linked_resource_ids=tuple(
+                            sorted(resource_connections.get(resource_id, set()))
+                        ),
                     )
                     for resource in product_resources(node)
                     if (resource_id := _resource_id(resource.attrib.get("id", "")))
@@ -498,6 +507,9 @@ def _parse_location(
                                 linked=(
                                     resource_id in resources_with_links
                                     or bool(linked_resource_ids)
+                                ),
+                                linked_resource_ids=tuple(
+                                    sorted(linked_resource_ids)
                                 ),
                                 keypress_input=(
                                     direction == "inputs"
