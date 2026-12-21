@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import Any
 
 from homeassistant.components.light import ColorMode, LightEntity
@@ -15,6 +16,28 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from . import IHCMapRuntimeData
 from .const import DOMAIN, LIGHT_PRODUCT_IDS
 from .controller import IHCFunctionBlockResource, IHCOutput
+
+
+def _ihc_level_to_brightness(level: int | float) -> int:
+    """Convert IHC's integer 0–100 level to HA brightness with half-up rounding."""
+    bounded_level = max(0, min(100, round(level)))
+    return (bounded_level * 255 + 50) // 100
+
+
+def _brightness_to_ihc_level(brightness: int) -> int:
+    """Convert HA brightness to the nearest IHC integer percentage."""
+    bounded_brightness = max(0, min(255, brightness))
+    return (bounded_brightness * 100 + 127) // 255
+
+
+def _current_ihc_level(
+    values: Mapping[int, bool | int | float], resource_id: int
+) -> int | None:
+    """Read the raw controller percentage without a display-scale round trip."""
+    value = values.get(resource_id)
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return max(0, min(100, round(value)))
+    return None
 
 
 async def async_setup_entry(
@@ -104,10 +127,8 @@ class IHCProductDimmingLight(CoordinatorEntity, LightEntity):
     @property
     def brightness(self) -> int:
         """Return the IHC 0–100 level as Home Assistant's 0–255 value."""
-        value = self.coordinator.data.get(self._output.id, 0)
-        if not isinstance(value, (int, float)):
-            return 0
-        return max(0, min(255, round(value * 255 / 100)))
+        level = _current_ihc_level(self.coordinator.data, self._output.id)
+        return _ihc_level_to_brightness(level or 0)
 
     @property
     def is_on(self) -> bool:
@@ -116,8 +137,14 @@ class IHCProductDimmingLight(CoordinatorEntity, LightEntity):
 
     async def async_turn_on(self, **kwargs: Any) -> None:
         """Set the output to the requested level or full brightness."""
-        brightness = kwargs.get("brightness", self.brightness or 255)
-        value = max(0, min(100, round(brightness * 100 / 255)))
+        requested_brightness = kwargs.get("brightness")
+        if requested_brightness is not None:
+            value = _brightness_to_ihc_level(requested_brightness)
+        else:
+            current_level = _current_ihc_level(
+                self.coordinator.data, self._output.id
+            )
+            value = current_level if current_level else 100
         success = await self.hass.async_add_executor_job(
             self._runtime.controller.set_runtime_value_int, self._output.id, value
         )
@@ -180,10 +207,8 @@ class IHCFunctionBlockDimmingLight(CoordinatorEntity, LightEntity):
     @property
     def brightness(self) -> int:
         """Convert IHC's 0–100 light level to Home Assistant's 0–255 value."""
-        value = self.coordinator.data.get(self._resource.id, 0)
-        if not isinstance(value, (int, float)) or isinstance(value, bool):
-            return 0
-        return max(0, min(255, round(value * 255 / 100)))
+        level = _current_ihc_level(self.coordinator.data, self._resource.id)
+        return _ihc_level_to_brightness(level or 0)
 
     @property
     def is_on(self) -> bool:
@@ -192,8 +217,14 @@ class IHCFunctionBlockDimmingLight(CoordinatorEntity, LightEntity):
 
     async def async_turn_on(self, **kwargs: Any) -> None:
         """Set the requested brightness, or restore/full brightness."""
-        brightness = kwargs.get("brightness", self.brightness or 255)
-        value = max(0, min(100, round(brightness * 100 / 255)))
+        requested_brightness = kwargs.get("brightness")
+        if requested_brightness is not None:
+            value = _brightness_to_ihc_level(requested_brightness)
+        else:
+            current_level = _current_ihc_level(
+                self.coordinator.data, self._resource.id
+            )
+            value = current_level if current_level else 100
         success = await self.hass.async_add_executor_job(
             self._runtime.controller.set_runtime_value_int,
             self._resource.id,
