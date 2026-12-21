@@ -64,16 +64,13 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
     """Register IHC Map developer actions."""
     async def async_apply_visibility_rules(call: ServiceCall) -> None:
         """Apply the current visibility rules to existing IHC Map entities."""
-        hidden_unique_ids_by_entry = {
-            config_entry.entry_id: hidden_function_block_entity_unique_ids(
-                runtime.project
-            )
-            for config_entry in hass.config_entries.async_entries(DOMAIN)
-            if isinstance(
-                runtime := getattr(config_entry, "runtime_data", None),
-                IHCMapRuntimeData,
-            )
-        }
+        hidden_unique_ids_by_entry: dict[str, set[str]] = {}
+        for config_entry in hass.config_entries.async_entries(DOMAIN):
+            runtime = getattr(config_entry, "runtime_data", None)
+            if isinstance(runtime, IHCMapRuntimeData):
+                hidden_unique_ids_by_entry[config_entry.entry_id] = (
+                    hidden_function_block_entity_unique_ids(runtime.project)
+                )
 
         entity_registry = er.async_get(hass)
         updated = 0
