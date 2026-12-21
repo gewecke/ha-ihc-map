@@ -9,7 +9,7 @@ from math import isfinite
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.exceptions import ConfigEntryNotReady
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
@@ -61,7 +61,7 @@ class IHCMapRuntimeData:
 
 async def async_setup(hass: HomeAssistant, config: dict) -> bool:
     """Register IHC Map developer actions."""
-    async def async_apply_visibility_rules(call) -> None:
+    async def async_apply_visibility_rules(call: ServiceCall) -> None:
         """Apply the current visibility rules to existing IHC Map entities."""
         entity_registry = er.async_get(hass)
         updated = 0
