@@ -28,7 +28,7 @@ class IHCResourceTraffic:
         }
 
     def record(self, kind: TrafficKind, count: int = 1) -> None:
-        """Record a batch of resource values at the current monotonic time."""
+        """Record a batch of resource activity at the current monotonic time."""
         if count <= 0:
             return
         now = monotonic()
@@ -37,7 +37,7 @@ class IHCResourceTraffic:
             self._events[kind].append((now, count))
 
     def snapshot(self) -> dict[str, int]:
-        """Return cumulative counts and values observed in the last minute/hour."""
+        """Return cumulative counts and rolling one-minute/one-hour counts."""
         now = monotonic()
         with self._lock:
             cutoff_hour = now - 3600
@@ -55,7 +55,6 @@ class IHCResourceTraffic:
             return result
 
 
-
 class IHCControllerTrafficProxy:
     """Count resource value requests while forwarding all controller methods."""
 
@@ -68,19 +67,28 @@ class IHCControllerTrafficProxy:
         """Forward controller methods and count resource operations."""
         method = getattr(self._controller, name)
         if name == "get_runtime_values":
-            def get_many(resource_ids: list[int], *args: object, **kwargs: object) -> object:
+
+            def get_many(
+                resource_ids: list[int], *args: object, **kwargs: object
+            ) -> object:
                 self.traffic_stats.record("reads", len(resource_ids))
                 return method(resource_ids, *args, **kwargs)
 
             return get_many
         if name == "get_runtime_value":
-            def get_one(resource_id: int, *args: object, **kwargs: object) -> object:
+
+            def get_one(
+                resource_id: int, *args: object, **kwargs: object
+            ) -> object:
                 self.traffic_stats.record("reads")
                 return method(resource_id, *args, **kwargs)
 
             return get_one
         if name.startswith("set_runtime_value_"):
-            def set_value(resource_id: int, *args: object, **kwargs: object) -> object:
+
+            def set_value(
+                resource_id: int, *args: object, **kwargs: object
+            ) -> object:
                 self.traffic_stats.record("writes")
                 return method(resource_id, *args, **kwargs)
 
