@@ -4,6 +4,8 @@ from typing import Final
 
 DOMAIN: Final = "ihc_mapper"
 CONF_AREA_MAPPINGS: Final = "area_mappings"
+CONF_PRODUCT_ENTITY_OVERRIDES: Final = "product_entity_overrides"
+CONF_FUNCTION_BLOCK_ROLE_OVERRIDES: Final = "function_block_role_overrides"
 # Product codes determine the Home Assistant entity domain for product outputs.
 OUTLET_PRODUCT_IDS: Final = frozenset(
     {"_0x2201", "_0x4201", "_0x4203", "_0x4204", "_0x4205"}
