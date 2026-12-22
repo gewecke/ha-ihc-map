@@ -6,6 +6,7 @@ import logging
 from dataclasses import dataclass
 from datetime import timedelta
 from math import isfinite
+from urllib.parse import urlsplit
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
@@ -56,6 +57,7 @@ class IHCMapRuntimeData:
     controller: IHCController
     project: IHCRunningProject
     controller_device_id: str
+    controller_info: dict[str, str]
     output_coordinator: DataUpdateCoordinator[dict[int, bool | int | float]]
     input_coordinator: DataUpdateCoordinator[dict[int, bool | int | float]]
 
@@ -138,10 +140,46 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     controller_device = device_registry.async_get_or_create(
         config_entry_id=entry.entry_id,
         identifiers={(DOMAIN, f"controller_{entry.unique_id or entry.entry_id}")},
-        manufacturer="IHC Mapper",
-        model="IHC Controller",
-        name=title,
+        manufacturer=controller_info.get("brand") or "IHC",
+        model=project.name or "IHC Controller",
+        model_id=project_model_id,
+        name=(
+            f"IHC Controller: {controller_serial or 'Unknown'} "
+            f"@{controller_ip}"
+        ),
+        serial_number=controller_serial,
+        sw_version=controller_info.get("version"),
+        hw_version=controller_info.get("hw_revision"),
+        configuration_url=url,
     )
+    try:
+        controller_info_result = await hass.async_add_executor_job(
+            controller.client.get_system_info
+        )
+    except Exception:  # noqa: BLE001
+        _LOGGER.exception("Unable to read IHC controller system information")
+        controller_info_result = False
+
+    controller_info: dict[str, str] = {}
+    if isinstance(controller_info_result, dict):
+        controller_info = {
+            str(key): str(value)
+            for key, value in controller_info_result.items()
+            if value is not None
+        }
+    else:
+        _LOGGER.warning("IHC controller did not return system information")
+
+    controller_serial = controller_info.get("serial_number")
+    controller_ip = urlsplit(url).hostname or url
+    project_ids = [
+        f"ID1 {project.id1}" if project.id1 else None,
+        f"ID2 {project.id2}" if project.id2 else None,
+    ]
+    project_model_id = " / ".join(
+        project_id for project_id in project_ids if project_id
+    ) or None
+
     area_mappings = entry.options.get(CONF_AREA_MAPPINGS, {})
 
     for location in project.locations:
@@ -277,6 +315,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         controller,
         project,
         controller_device.id,
+        controller_info,
         output_coordinator,
         input_coordinator,
     )
