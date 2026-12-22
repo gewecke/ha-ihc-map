@@ -98,18 +98,20 @@ class IHCMapRuntimeData:
     function_block_role_overrides: dict[int, str]
     product_entity_overrides: dict[int, str]
 
-    def product_is_light(self, element) -> bool:
-        """Apply local product preferences before HCS metadata or catalogue type."""
-        local = (
-            self.product_entity_overrides.get(element.id)
-            if element.entity_type_preference_eligible
-            else None
+    def product_output_is_light(self, element, output) -> bool:
+        """Resolve one output's HA domain without changing native dimmers."""
+        product_id = (element.product_identifier or "").lower()
+        is_preference_eligible_output = (
+            element.entity_type_preference_eligible
+            and output.resource_type in {"dataline_output", "airlink_relay"}
         )
-        if local in {"light", "switch"}:
-            return local == "light"
-        if element.preferred_entity_type in {"light", "switch"}:
-            return element.preferred_entity_type == "light"
-        return (element.product_identifier or "").lower() in LIGHT_PRODUCT_IDS
+        if is_preference_eligible_output:
+            local = self.product_entity_overrides.get(element.id)
+            if local in {"light", "switch"}:
+                return local == "light"
+            if element.preferred_entity_type in {"light", "switch"}:
+                return element.preferred_entity_type == "light"
+        return product_id in LIGHT_PRODUCT_IDS
 
 
 async def async_setup(hass: HomeAssistant, config: dict) -> bool:
