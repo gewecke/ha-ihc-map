@@ -23,7 +23,10 @@ from .controller import (
     IHCInput,
     IHCWirelessStatus,
 )
-from .visibility import function_block_resource_hidden_by_default
+from .visibility import (
+    function_block_resource_hidden_by_default,
+    function_block_resource_role,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -162,6 +165,8 @@ async def async_setup_entry(
         for resource in element.function_block_resources
         if resource.direction == "outputs"
         and resource.resource_type in FUNCTION_BLOCK_BOOLEAN_TYPES
+        and function_block_resource_role(resource, runtime.function_block_roles)
+        != "pulse"
     )
 
 
