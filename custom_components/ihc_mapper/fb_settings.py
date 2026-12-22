@@ -12,11 +12,12 @@ from .controller import IHCFunctionBlockSetting
 
 BOOLEAN_TYPES = {"resource_flag", "resource_holiday"}
 INTEGER_TYPES = {"resource_integer", "resource_counter"}
-PERCENT_TYPES = {"resource_light_level", "resource_humidity_level"}
+PERCENT_TYPES = {"resource_light_level"}
 FLOAT_TYPES = {
     "resource_floating_point",
     "resource_temperature",
     "resource_light",
+    "resource_humidity_level",
     "W",
     "kW",
     "Wh",
@@ -25,6 +26,27 @@ FLOAT_TYPES = {
 DURATION_TYPES = {"resource_timer", "resource_timertime"}
 NUMERIC_TYPES = INTEGER_TYPES | PERCENT_TYPES | FLOAT_TYPES | DURATION_TYPES
 WEEKDAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
+
+
+SUPPORTED_TYPES = BOOLEAN_TYPES | NUMERIC_TYPES | {
+    "resource_time",
+    "resource_date",
+    "resource_weekday",
+    "resource_enum",
+}
+
+
+def setting_is_writable(setting: IHCFunctionBlockSetting) -> bool:
+    """Return whether HCS-compatible typed control is available for a setting."""
+    access = (setting.access or "").strip().lower()
+    return (
+        setting.resource_type in SUPPORTED_TYPES
+        and access not in {"read", "read-only", "no-access", "none"}
+        and (
+            setting.resource_type != "resource_enum"
+            or bool(setting.enum_choices) and setting.enum_type_id is not None
+        )
+    )
 
 
 def read_function_block_settings(
@@ -235,7 +257,8 @@ def _parse_typed_value(
             return fields.get("enumValueID", "")
     except (KeyError, ValueError):
         return None
-    return None
+    fallback = next(iter(fields.values()), "")
+    return fallback or None
 
 
 def _parse_resource_id(raw_id: str | None) -> int | None:
