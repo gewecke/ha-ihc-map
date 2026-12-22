@@ -106,6 +106,7 @@ class IHCElement:
     function_block_private_variables: tuple[IHCFunctionBlockResource, ...] = ()
     wireless_serial_number: int | None = None
     preferred_entity_type: str | None = None
+    entity_type_preference_eligible: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -696,6 +697,16 @@ def _parse_location(
                         )
                 function_block_private_variables = tuple(private_variables)
 
+            preference_eligible = (
+                kind == "product"
+                and product_identifier is not None
+                and product_identifier.lower() in PRODUCT_ENTITY_PREFERENCE_IDS
+                and product_identifier.lower() not in NATIVE_LIGHT_PRODUCT_IDS
+                and any(
+                    output.resource_type in {"dataline_output", "airlink_relay"}
+                    for output in outputs
+                )
+            )
             elements.append(
                 IHCElement(
                     id=element_id,
@@ -716,23 +727,12 @@ def _parse_location(
                     preferred_entity_type=(
                         product_entity_type(
                             node.attrib.get("note"),
-                            eligible=(
-                                kind == "product"
-                                and product_identifier is not None
-                                and product_identifier.lower()
-                                in PRODUCT_ENTITY_PREFERENCE_IDS
-                                and product_identifier.lower()
-                                not in NATIVE_LIGHT_PRODUCT_IDS
-                                and any(
-                                    output.resource_type
-                                    in {"dataline_output", "airlink_relay"}
-                                    for output in outputs
-                                )
-                            ),
+                            eligible=preference_eligible,
                         )
                         if kind == "product"
                         else None
                     ),
+                    entity_type_preference_eligible=preference_eligible,
                 )
             )
 
