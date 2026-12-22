@@ -27,10 +27,12 @@ from .const import (
 from .controller import (
     ControllerAuthenticationError,
     ControllerProjectError,
+    IHCWirelessStatus,
     IHCRunningProject,
     connect_and_fetch_project,
     controller_url,
     project_entry_title,
+    read_wireless_statuses,
 )
 from .coordinator import read_runtime_values
 from .visibility import hidden_function_block_entity_unique_ids
@@ -58,6 +60,7 @@ class IHCMapRuntimeData:
     project: IHCRunningProject
     controller_device_id: str
     controller_info: dict[str, str]
+    wireless_coordinator: DataUpdateCoordinator[dict[int, IHCWirelessStatus]]
     output_coordinator: DataUpdateCoordinator[dict[int, bool | int | float]]
     input_coordinator: DataUpdateCoordinator[dict[int, bool | int | float]]
 
@@ -247,6 +250,35 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         if resource.direction == "inputs"
     )
 
+    wireless_serials = {
+        element.wireless_serial_number
+        for location in project.locations
+        for element in location.elements
+        if element.wireless_serial_number is not None
+    }
+
+    async def async_update_wireless() -> dict[int, IHCWirelessStatus]:
+        """Read controller-cached battery and signal readings."""
+        try:
+            return await hass.async_add_executor_job(read_wireless_statuses, controller)
+        except Exception as err:  # noqa: BLE001
+            raise UpdateFailed("Unable to read IHC wireless diagnostics") from err
+
+    wireless_coordinator = DataUpdateCoordinator(
+        hass,
+        _LOGGER,
+        name=f"{DOMAIN} wireless diagnostics",
+        config_entry=entry,
+        update_method=async_update_wireless,
+        update_interval=timedelta(seconds=60) if wireless_serials else None,
+    )
+    entry.async_on_unload(wireless_coordinator.async_shutdown)
+    if wireless_serials:
+        try:
+            await wireless_coordinator.async_config_entry_first_refresh()
+        except ConfigEntryNotReady:
+            _LOGGER.warning("IHC wireless diagnostics are not available yet")
+
     async def async_update_outputs() -> dict[int, bool | int | float]:
         try:
             return await hass.async_add_executor_job(
@@ -317,6 +349,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         project,
         controller_device.id,
         controller_info,
+        wireless_coordinator,
         output_coordinator,
         input_coordinator,
     )
