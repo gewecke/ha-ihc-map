@@ -53,7 +53,7 @@ async def async_setup_entry(
     entry: ConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
-    """Set up numeric sensors published by IHC temperature units."""
+    """Set up numeric product sensors and wireless diagnostics."""
     runtime: IHCMapRuntimeData = entry.runtime_data
     async_add_entities(
         IHCWirelessSignalSensor(runtime, element)
@@ -170,6 +170,7 @@ class IHCWirelessBatterySensor(CoordinatorEntity, SensorEntity):
 
     _attr_has_entity_name = True
     _attr_device_class = SensorDeviceClass.BATTERY
+    _attr_state_class = SensorStateClass.MEASUREMENT
     _attr_entity_category = EntityCategory.DIAGNOSTIC
     _attr_native_unit_of_measurement = PERCENTAGE
     _attr_name = "Battery Level"
