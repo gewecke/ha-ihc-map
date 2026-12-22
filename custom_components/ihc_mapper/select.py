@@ -2,15 +2,18 @@
 
 from __future__ import annotations
 
-from homeassistant.components.light import ATTR_BRIGHTNESS, ATTR_ENTITY_ID, ColorMode
+from collections.abc import Callable
+
+from homeassistant.components.light import ATTR_BRIGHTNESS, ColorMode
 from homeassistant.components.select import SelectEntity
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import EntityCategory
+from homeassistant.const import ATTR_ENTITY_ID, EntityCategory
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from . import IHCMapRuntimeData
@@ -164,6 +167,7 @@ class IHCFunctionBlockSlaveLightSelect(CoordinatorEntity, SelectEntity):
             identifiers={(DOMAIN, f"ihc_functionblock_{element_id}")}
         )
         self._last_source_level: int | None = None
+        self._target_listener_remove: Callable[[], None] | None = None
 
     @property
     def suggested_object_id(self) -> str:
@@ -240,10 +244,11 @@ class IHCFunctionBlockSlaveLightSelect(CoordinatorEntity, SelectEntity):
         await super().async_added_to_hass()
         level = _source_level(self.coordinator.data.get(self._resource.id))
         self._last_source_level = level
-        if level is not None:
-            target = self._runtime.function_block_light_targets.get(self._resource.id)
-            if target is not None:
-                self.hass.async_create_task(self._async_sync_target(target, level))
+        target = self._runtime.function_block_light_targets.get(self._resource.id)
+        self._set_target_listener(target)
+        if level is not None and target is not None:
+            self.hass.async_create_task(self._async_sync_target(target, level))
+        self.async_on_remove(self._remove_target_listener)
 
     @callback
     def _handle_coordinator_update(self) -> None:
@@ -255,6 +260,40 @@ class IHCFunctionBlockSlaveLightSelect(CoordinatorEntity, SelectEntity):
         self._last_source_level = level
         target = self._runtime.function_block_light_targets.get(self._resource.id)
         if target is not None:
+            self.hass.async_create_task(self._async_sync_target(target, level))
+
+    def _set_target_listener(self, target: str | None) -> None:
+        """Retry the initial sync when a configured target becomes available."""
+        self._remove_target_listener()
+        if target is not None:
+            self._target_listener_remove = async_track_state_change_event(
+                self.hass, [target], self._async_target_state_changed
+            )
+
+    @callback
+    def _remove_target_listener(self) -> None:
+        """Stop listening to the selected target's availability."""
+        if self._target_listener_remove is not None:
+            self._target_listener_remove()
+            self._target_listener_remove = None
+
+    @callback
+    def _async_target_state_changed(self, event) -> None:
+        """Apply the current source value when a target first becomes available."""
+        old_state = event.data.get("old_state")
+        new_state = event.data.get("new_state")
+        if (
+            new_state is None
+            or new_state.state in {"unknown", "unavailable"}
+            or (
+                old_state is not None
+                and old_state.state not in {"unknown", "unavailable"}
+            )
+        ):
+            return
+        target = self._runtime.function_block_light_targets.get(self._resource.id)
+        level = _source_level(self.coordinator.data.get(self._resource.id))
+        if target == new_state.entity_id and level is not None:
             self.hass.async_create_task(self._async_sync_target(target, level))
 
     async def async_select_option(self, option: str) -> None:
@@ -272,6 +311,7 @@ class IHCFunctionBlockSlaveLightSelect(CoordinatorEntity, SelectEntity):
         else:
             mappings[self._resource.id] = target
         self._runtime.function_block_light_targets = mappings
+        self._set_target_listener(target)
 
         self.hass.config_entries.async_update_entry(
             self._entry,
