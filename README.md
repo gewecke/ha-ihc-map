@@ -50,8 +50,8 @@ Function-block resources are mapped by datatype and direction:
 
 Wireless product devices expose battery diagnostics. Their battery percentage is
 synthetic because the controller reports normal/low status rather than a
-percentage. The RSSI diagnostic is disabled by default. Where project links exist, they are exposed as diagnostic metadata on the
-corresponding device.
+percentage. The RSSI diagnostic is disabled by default. Where project links
+exist, they are exposed as diagnostic metadata on the corresponding device.
 
 Entity unique IDs use decimal IHC resource IDs. Renaming a product, function
 block, location, or resource therefore does not change its resource-based entity
@@ -61,8 +61,9 @@ ID.
 
 Function-block configuration variables and private variables are not exposed
 yet. Planned work is to add configuration entities for public settings and
-diagnostic entities for private variables, disabled by default. Per-entity subscription filtering is planned but not implemented yet, so
-disabled entities may still be subscribed to. Once that filtering is added,
+diagnostic entities for private variables, disabled by default. Per-entity
+subscription filtering is planned but not implemented yet, so disabled entities
+may still be subscribed to. Once that filtering is added,
 reload the integration after enabling or disabling entities to rebuild the
 subscription set; dynamic subscription changes are not supported yet.
 
