@@ -78,7 +78,7 @@ async def async_setup_entry(
     )
     controller_key = entry.unique_id or entry.entry_id
     async_add_entities(
-        IHCResourceTrafficSensor(runtime, metric)
+        IHCResourceTrafficSensor(runtime, controller_key, metric)
         for metric in RESOURCE_TRAFFIC_METRICS
     )
     async_add_entities(
@@ -189,6 +189,7 @@ class IHCResourceTrafficSensor(CoordinatorEntity, SensorEntity):
     def __init__(
         self,
         runtime: IHCMapRuntimeData,
+        entry_key: str,
         metric: tuple[str, str, str, bool],
     ) -> None:
         """Initialize one controller traffic statistic."""
@@ -199,7 +200,7 @@ class IHCResourceTrafficSensor(CoordinatorEntity, SensorEntity):
             SensorStateClass.TOTAL_INCREASING if total else SensorStateClass.MEASUREMENT
         )
         self._attr_device_info = DeviceInfo(
-            identifiers={(DOMAIN, f"controller_{runtime.controller_device_id}")}
+            identifiers={(DOMAIN, f"controller_{entry_key}")}
         )
 
     @property
