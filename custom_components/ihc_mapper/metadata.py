@@ -368,7 +368,7 @@ def resolve_resource_roles(
                     normalized_cases[choice_key] = case_role
                 if not valid_cases:
                     continue
-                selected = current.get(selector[0])
+                selected = selected_choice(selector[0])
                 role = normalized_cases.get(selected) if selected is not None else None
             else:
                 continue
