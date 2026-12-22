@@ -282,7 +282,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         if element.kind == "function_block"
         for resource in element.function_block_private_variables
     }
-    input_ids.update(private_ids)
 
     output_ids = _enabled_resource_ids(
         hass, entry, output_ids, "ihc_output_", default_enabled=True
@@ -298,6 +297,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     private_ids = _enabled_resource_ids(
         hass, entry, private_ids, "ihc_private_", default_enabled=False
     )
+    input_ids.update(private_ids)
     settings_ids = {
         setting.id
         for location in project.locations
