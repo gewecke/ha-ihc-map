@@ -55,6 +55,9 @@ async def async_setup_entry(
     """Set up numeric sensors published by IHC temperature units."""
     runtime: IHCMapRuntimeData = entry.runtime_data
     async_add_entities(
+        IHCControllerUptimeSensor(runtime, entry.unique_id or entry.entry_id)
+    )
+    async_add_entities(
         IHCProductSensor(runtime, element.id, input_resource)
         for location in runtime.project.locations
         for element in location.elements
@@ -77,6 +80,37 @@ async def async_setup_entry(
         for element in location.elements
         if (links := _element_link_metadata(runtime.project, element))
     )
+
+
+class IHCControllerUptimeSensor(SensorEntity):
+    """Expose the controller uptime snapshot and its system information."""
+
+    _attr_has_entity_name = True
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_icon = "mdi:clock-outline"
+    _attr_name = "Controller Uptime"
+
+    def __init__(self, runtime: IHCMapRuntimeData, entry_key: str) -> None:
+        """Initialize system information captured when the connection opened."""
+        uptime = runtime.controller_info.get("uptime")
+        self._attr_unique_id = f"ihc_controller_uptime_{entry_key}"
+        self._attr_native_value = uptime or "Unknown"
+        self._attr_extra_state_attributes = {
+            **runtime.controller_info,
+            "project_name": runtime.project.name,
+            "project_id1": runtime.project.id1,
+            "project_id2": runtime.project.id2,
+        }
+        self._attr_device_info = DeviceInfo(
+            identifiers={
+                (DOMAIN, f"controller_{entry_key}")
+            }
+        )
+
+    @property
+    def suggested_object_id(self) -> str:
+        """Use a stable controller-specific object ID."""
+        return self._attr_unique_id
 
 
 def _element_link_metadata(
