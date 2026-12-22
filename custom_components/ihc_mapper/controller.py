@@ -4,15 +4,20 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from urllib.parse import urlsplit
 
 from defusedxml import ElementTree
 from ihcsdk.ihccontroller import IHCController
 from requests.adapters import HTTPAdapter
 
-from .const import BUTTON_PRODUCT_IDS
+from .const import (
+    BUTTON_PRODUCT_IDS,
+    LIGHT_PRODUCT_IDS as NATIVE_LIGHT_PRODUCT_IDS,
+    PRODUCT_ENTITY_PREFERENCE_IDS,
+)
 from .product_catalog import product_model
+from .metadata import product_entity_type
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -100,6 +105,7 @@ class IHCElement:
     function_block_settings: tuple[IHCFunctionBlockSetting, ...] = ()
     function_block_private_variables: tuple[IHCFunctionBlockResource, ...] = ()
     wireless_serial_number: int | None = None
+    preferred_entity_type: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -113,12 +119,18 @@ class IHCLocation:
 
 @dataclass(frozen=True, slots=True)
 class IHCRunningProject:
-    """The active IHC project name and its locations."""
+    """The active IHC project and parsed metadata context."""
 
     name: str
     id1: str | None
     id2: str | None
     locations: tuple[IHCLocation, ...]
+    metadata_xml: ElementTree.Element | None = field(
+        default=None, repr=False, compare=False
+    )
+    function_block_xml: dict[int, ElementTree.Element] = field(
+        default_factory=dict, repr=False, compare=False
+    )
 
 
 def controller_url(host: str) -> str:
@@ -315,6 +327,12 @@ def fetch_project(controller: IHCController) -> IHCRunningProject:
         id1=_format_project_id(project.attrib.get("id1")),
         id2=_format_project_id(project.attrib.get("id2")),
         locations=locations,
+        metadata_xml=project,
+        function_block_xml={
+            element_id: node
+            for node in project.iter("functionblock")
+            if (element_id := _resource_id(node.attrib.get("id", ""))) is not None
+        },
     )
 
 
@@ -693,6 +711,26 @@ def _parse_location(
                     wireless_serial_number=(
                         _wireless_serial_number(node.attrib.get("serialnumber"))
                         if kind == "product" and node.tag == "product_airlink"
+                        else None
+                    ),
+                    preferred_entity_type=(
+                        product_entity_type(
+                            node.attrib.get("note"),
+                            eligible=(
+                                kind == "product"
+                                and product_identifier is not None
+                                and product_identifier.lower()
+                                in PRODUCT_ENTITY_PREFERENCE_IDS
+                                and product_identifier.lower()
+                                not in NATIVE_LIGHT_PRODUCT_IDS
+                                and any(
+                                    output.resource_type
+                                    in {"dataline_output", "airlink_relay"}
+                                    for output in outputs
+                                )
+                            ),
+                        )
+                        if kind == "product"
                         else None
                     ),
                 )
