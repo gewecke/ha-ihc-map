@@ -21,7 +21,10 @@ from .const import (
     BINARY_SENSOR_PRODUCT_IDS,
     BUTTON_PRODUCT_IDS,
     CONF_AREA_MAPPINGS,
+    CONF_FUNCTION_BLOCK_ROLE_OVERRIDES,
+    CONF_PRODUCT_ENTITY_OVERRIDES,
     DOMAIN,
+    LIGHT_PRODUCT_IDS,
     MEASUREMENT_PRODUCT_IDS,
 )
 from .controller import (
@@ -92,6 +95,21 @@ class IHCMapRuntimeData:
     traffic_coordinator: DataUpdateCoordinator[dict[str, int]]
     function_block_roles: dict[int, str]
     role_setting_ids: set[int]
+    function_block_role_overrides: dict[int, str]
+    product_entity_overrides: dict[int, str]
+
+    def product_is_light(self, element) -> bool:
+        """Apply local product preferences before HCS metadata or catalogue type."""
+        local = (
+            self.product_entity_overrides.get(element.id)
+            if element.entity_type_preference_eligible
+            else None
+        )
+        if local in {"light", "switch"}:
+            return local == "light"
+        if element.preferred_entity_type in {"light", "switch"}:
+            return element.preferred_entity_type == "light"
+        return (element.product_identifier or "").lower() in LIGHT_PRODUCT_IDS
 
 
 async def async_setup(hass: HomeAssistant, config: dict) -> bool:
@@ -457,11 +475,23 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     entry.async_on_unload(traffic_coordinator.async_shutdown)
     await traffic_coordinator.async_config_entry_first_refresh()
 
+    function_block_role_overrides = _valid_role_overrides(
+        project,
+        entry.options.get(CONF_FUNCTION_BLOCK_ROLE_OVERRIDES, {}),
+    )
     function_block_roles = resolve_project_roles(
         project.metadata_xml,
         project.function_block_xml,
         settings_coordinator.data or {},
     )
+    function_block_roles.update(function_block_role_overrides)
+    raw_product_overrides = entry.options.get(CONF_PRODUCT_ENTITY_OVERRIDES, {})
+    product_entity_overrides = {
+        int(element_id): entity_type
+        for element_id, entity_type in raw_product_overrides.items()
+        if str(element_id).isdigit()
+        and entity_type in {"switch", "light"}
+    } if isinstance(raw_product_overrides, dict) else {}
     entry.runtime_data = IHCMapRuntimeData(
         controller,
         project,
@@ -474,6 +504,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         traffic_coordinator,
         function_block_roles,
         role_setting_ids,
+        function_block_role_overrides,
+        product_entity_overrides,
     )
 
     role_reload_pending = False
@@ -488,6 +520,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             project.function_block_xml,
             settings_coordinator.data or {},
         )
+        current.update(entry.runtime_data.function_block_role_overrides)
         if current == entry.runtime_data.function_block_roles:
             return
         entry.runtime_data.function_block_roles = current
@@ -586,3 +619,28 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         return False
     await hass.async_add_executor_job(entry.runtime_data.controller.disconnect, 5)
     return True
+
+
+def _valid_role_overrides(
+    project: IHCRunningProject, stored: object
+) -> dict[int, str]:
+    """Keep local overrides only for current public Boolean FB resources."""
+    if not isinstance(stored, dict):
+        return {}
+    valid_ids = {
+        resource.id
+        for location in project.locations
+        for element in location.elements
+        if element.kind == "function_block"
+        for resource in element.function_block_resources
+        if resource.resource_type in {"resource_input", "resource_output", "resource_flag"}
+    }
+    result: dict[int, str] = {}
+    for raw_id, role in stored.items():
+        try:
+            resource_id = int(raw_id)
+        except (TypeError, ValueError):
+            continue
+        if resource_id in valid_ids and role in {"state", "pulse"}:
+            result[resource_id] = role
+    return result
