@@ -120,7 +120,7 @@ class IHCMapRuntimeData:
 async def async_setup(hass: HomeAssistant, config: dict) -> bool:
     """Register IHC Mapper developer actions."""
     async def async_apply_visibility_rules(call: ServiceCall) -> None:
-        """Apply the current visibility rules to existing IHC Mapper entities."""
+        """Reapply current visibility and enablement defaults to existing entities."""
         hidden_unique_ids_by_entry: dict[str, set[str]] = {}
         disabled_unique_ids_by_entry: dict[str, set[str]] = {}
         for config_entry in hass.config_entries.async_entries(DOMAIN):
