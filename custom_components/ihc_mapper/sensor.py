@@ -8,7 +8,13 @@ from homeassistant.components.sensor import (
     SensorStateClass,
 )
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import EntityCategory, LIGHT_LUX, PERCENTAGE, UnitOfTemperature
+from homeassistant.const import (
+    EntityCategory,
+    LIGHT_LUX,
+    PERCENTAGE,
+    UnitOfTime,
+    UnitOfTemperature,
+)
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
@@ -310,11 +316,25 @@ class IHCControllerDiagnosticSensor(SensorEntity):
         return self._attr_unique_id
 
 
+def _parse_controller_uptime(raw_value: str | None) -> int | None:
+    """Parse the controller's uptime counter, reported in seconds."""
+    if raw_value is None:
+        return None
+    try:
+        uptime_seconds = int(raw_value.strip())
+    except ValueError:
+        return None
+    return uptime_seconds if uptime_seconds >= 0 else None
+
+
 class IHCControllerUptimeSensor(SensorEntity):
-    """Expose the controller uptime snapshot and its system information."""
+    """Expose the controller uptime as a readable duration."""
 
     _attr_has_entity_name = True
     _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_device_class = SensorDeviceClass.DURATION
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_native_unit_of_measurement = UnitOfTime.SECONDS
     _attr_icon = "mdi:clock-outline"
     _attr_name = "Controller Uptime"
 
@@ -322,7 +342,7 @@ class IHCControllerUptimeSensor(SensorEntity):
         """Initialize system information captured when the connection opened."""
         uptime = runtime.controller_info.get("uptime")
         self._attr_unique_id = f"ihc_controller_uptime_{entry_key}"
-        self._attr_native_value = uptime or "Unknown"
+        self._attr_native_value = _parse_controller_uptime(uptime)
         self._attr_extra_state_attributes = {
             key: value
             for key, value in runtime.controller_info.items()
