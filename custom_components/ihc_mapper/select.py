@@ -189,7 +189,7 @@ class IHCFunctionBlockSlaveLightSelect(CoordinatorEntity, SelectEntity):
             if element.kind == "function_block"
             for resource in element.function_block_resources
             if resource.direction == "outputs"
-            and resource.resource_type == "resource_light"
+            and resource.resource_type == "resource_light_level"
         }
         candidates: list[tuple[str, str]] = []
         for state in states:
