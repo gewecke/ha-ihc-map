@@ -55,6 +55,9 @@ def read_function_block_settings(
     """Read live function-block settings through IHC's non-runtime channel."""
     if not resource_ids:
         return {}
+    traffic_stats = getattr(controller, "traffic_stats", None)
+    if traffic_stats is not None:
+        traffic_stats.record("reads", len(resource_ids))
     ids = "".join(f"<a:arrayItem>{resource_id}</a:arrayItem>" for resource_id in sorted(resource_ids))
     payload = (
         '<getInitialValues1 xmlns="utcs" '
@@ -113,6 +116,9 @@ def write_function_block_setting(
         "<isValueRuntime>false</isValueRuntime>"
         "</setResourceValue1>"
     )
+    traffic_stats = getattr(controller, "traffic_stats", None)
+    if traffic_stats is not None:
+        traffic_stats.record("writes")
     response = controller.client.connection.soap_action(
         "/ws/ResourceInteractionService", "setResourceValue", payload
     )
