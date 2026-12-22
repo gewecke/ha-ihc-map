@@ -37,17 +37,26 @@ are selected from the product code; the product's name or installation
 placement does not determine its entity type.
 
 Product outputs use the entity type assigned to their product code: lights,
-outlet switches, sirens, valves, fans, or generic switches. Supported product
-inputs include momentary button controls and button event entities. Discrete
-sensor inputs appear as binary sensors. Supported temperature, humidity, and
+outlet switches, sirens, valves, fans, or generic switches. For supported
+products with writable On/Off actuators, an HCS project preference can select
+an On/Off light or switch. A local IHC Mapper preference takes precedence over
+the HCS preference, which takes precedence over the product catalogue. This
+does not add brightness or other capabilities. Supported product inputs
+include momentary button controls and button event entities. Discrete sensor
+inputs appear as binary sensors. Supported temperature, humidity, and
 illuminance readings appear as sensors.
 
-Function-block resources are mapped by datatype and direction:
+Function-block resources are mapped by datatype and direction. When valid HCS
+State/Pulse metadata exists for a resource, it takes precedence over
+link-based inference. Otherwise, IHC Mapper uses its existing project-link
+rules. Setting-dependent HCS roles use the current controller setting and are
+re-evaluated when that setting changes. A local IHC Mapper role override takes
+precedence over HCS metadata.
 
-- Boolean inputs are switches or momentary button controls, based on their
-  project links. Keypress inputs also provide press and release events.
-- Boolean outputs are binary sensors.
-- Numeric inputs are number controls.
+- Boolean inputs are switches or momentary button controls. Pulse inputs also
+  provide press and release events.
+- Boolean outputs are binary sensors for State roles, or press and release
+  events for Pulse roles.
 - Numeric outputs are sensors, except light-level outputs, which are dimmable
   lights.
 
