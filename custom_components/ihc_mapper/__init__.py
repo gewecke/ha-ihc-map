@@ -35,6 +35,7 @@ from .controller import (
     read_controller_time_settings,
     read_wireless_statuses,
 )
+from .fb_settings import read_function_block_settings
 from .coordinator import read_runtime_values
 from .visibility import hidden_function_block_entity_unique_ids
 
@@ -58,11 +59,14 @@ def _hardware_revision_label(revision: str | None) -> str | None:
 PLATFORMS = [
     Platform.BINARY_SENSOR,
     Platform.BUTTON,
+    Platform.DATE,
     Platform.EVENT,
     Platform.LIGHT,
     Platform.NUMBER,
+    Platform.SELECT,
     Platform.SENSOR,
     Platform.SWITCH,
+    Platform.TIME,
     Platform.SIREN,
     Platform.VALVE,
     Platform.FAN,
@@ -78,8 +82,11 @@ class IHCMapRuntimeData:
     controller_device_id: str
     controller_info: dict[str, str]
     wireless_coordinator: DataUpdateCoordinator[dict[int, IHCWirelessStatus]]
-    output_coordinator: DataUpdateCoordinator[dict[int, bool | int | float]]
-    input_coordinator: DataUpdateCoordinator[dict[int, bool | int | float]]
+    output_coordinator: DataUpdateCoordinator[dict[int, bool | int | float | str]]
+    input_coordinator: DataUpdateCoordinator[dict[int, bool | int | float | str]]
+    settings_coordinator: DataUpdateCoordinator[
+        dict[int, bool | int | float | str]
+    ]
 
 
 async def async_setup(hass: HomeAssistant, config: dict) -> bool:
@@ -268,6 +275,40 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         if resource.direction == "inputs"
     )
 
+    private_ids = {
+        resource.id
+        for location in project.locations
+        for element in location.elements
+        if element.kind == "function_block"
+        for resource in element.function_block_private_variables
+    }
+    input_ids.update(private_ids)
+
+    output_ids = _enabled_resource_ids(
+        hass, entry, output_ids, "ihc_output_", default_enabled=True
+    )
+    input_ids = _enabled_resource_ids(
+        hass,
+        entry,
+        input_ids,
+        "ihc_input_",
+        suffixes=("", "_events"),
+        default_enabled=True,
+    )
+    private_ids = _enabled_resource_ids(
+        hass, entry, private_ids, "ihc_private_", default_enabled=False
+    )
+    settings_ids = {
+        setting.id
+        for location in project.locations
+        for element in location.elements
+        if element.kind == "function_block"
+        for setting in element.function_block_settings
+    }
+    settings_ids = _enabled_resource_ids(
+        hass, entry, settings_ids, "ihc_setting_", default_enabled=True
+    )
+
     wireless_serials = {
         element.wireless_serial_number
         for location in project.locations
@@ -339,6 +380,27 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         await input_coordinator.async_config_entry_first_refresh()
     if output_ids:
         await output_coordinator.async_config_entry_first_refresh()
+    async def async_update_settings() -> dict[int, bool | int | float | str]:
+        """Read current function-block settings through IHC's config channel."""
+        try:
+            return await hass.async_add_executor_job(
+                read_function_block_settings, controller, settings_ids
+            )
+        except Exception as err:  # noqa: BLE001
+            raise UpdateFailed("Unable to read IHC function-block settings") from err
+
+    settings_coordinator = DataUpdateCoordinator(
+        hass,
+        _LOGGER,
+        name=f"{DOMAIN} function-block settings",
+        config_entry=entry,
+        update_method=async_update_settings,
+        update_interval=timedelta(seconds=30) if settings_ids else None,
+    )
+    entry.async_on_unload(settings_coordinator.async_shutdown)
+    if settings_ids:
+        await settings_coordinator.async_config_entry_first_refresh()
+
 
         async def async_process_output_change(
             resource_id: int, value: object
@@ -370,6 +432,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         wireless_coordinator,
         output_coordinator,
         input_coordinator,
+        settings_coordinator,
     )
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
@@ -396,9 +459,40 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
 def _is_numeric_runtime_value(value: object) -> bool:
     """Filter values the coordinators can safely publish as entity state."""
-    return isinstance(value, (bool, int)) or (
+    return isinstance(value, (bool, int, str)) or (
         isinstance(value, float) and isfinite(value)
     )
+
+
+def _enabled_resource_ids(
+    hass: HomeAssistant,
+    entry: ConfigEntry,
+    resource_ids: set[int],
+    unique_id_prefix: str,
+    *,
+    suffixes: tuple[str, ...] = ("",),
+    default_enabled: bool,
+) -> set[int]:
+    """Filter resources using existing registry enablement and entity defaults."""
+    registry = er.async_get(hass)
+    enabled: set[int] = set()
+    for resource_id in resource_ids:
+        unique_ids = {
+            f"{unique_id_prefix}{resource_id}{suffix}" for suffix in suffixes
+        }
+        entries = [
+            entity
+            for entity in registry.entities.values()
+            if entity.platform == DOMAIN
+            and entity.config_entry_id == entry.entry_id
+            and entity.unique_id in unique_ids
+        ]
+        if entries:
+            if any(entity.disabled_by is None for entity in entries):
+                enabled.add(resource_id)
+        elif default_enabled:
+            enabled.add(resource_id)
+    return enabled
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
