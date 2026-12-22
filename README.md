@@ -59,13 +59,16 @@ ID.
 
 ## Current limitations and planned work
 
-Function-block configuration variables and private variables are not exposed
-yet. Planned work is to add configuration entities for public settings and
-diagnostic entities for private variables, disabled by default. Per-entity
-subscription filtering is planned but not implemented yet, so disabled entities
-may still be subscribed to. Once that filtering is added,
-reload the integration after enabling or disabling entities to rebuild the
-subscription set; dynamic subscription changes are not supported yet.
+Public function-block configuration variables are exposed as Home
+Assistant configuration controls where their datatype is supported: switches,
+numbers, selects, dates, and times. Changes are applied immediately to the
+running controller. They do not update the project's `.vis` file.
+
+Private function-block variables are exposed as diagnostic sensors and are
+disabled by default. Disabled private variables are excluded from the
+controller's initial reads and subscriptions. Reload the integration after
+enabling or disabling these entities so the controller subscription set is
+rebuilt; dynamic subscription changes are not supported yet.
 
 The integration loads the running project during setup. Reload it after
 changing the controller project to discover updated devices and resources.
