@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
-
 from homeassistant.components.button import ButtonEntity
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
@@ -86,25 +84,12 @@ class IHCKeypressButton(ButtonEntity):
         return f"ihc_input_{self._resource_id}"
 
     async def async_press(self) -> None:
-        """Send a 100 ms true/false pulse to the controller input."""
+        """Send an IHC momentary pulse in one controller request."""
         success = await self.hass.async_add_executor_job(
-            self._runtime.controller.set_runtime_value_bool,
+            self._runtime.controller.cycle_bool_value,
             self._resource_id,
-            True,
         )
         if not success:
             raise HomeAssistantError(
-                f"Unable to press IHC input resource {self._resource_id}"
+                f"Unable to pulse IHC input resource {self._resource_id}"
             )
-        try:
-            await asyncio.sleep(0.1)
-        finally:
-            success = await self.hass.async_add_executor_job(
-                self._runtime.controller.set_runtime_value_bool,
-                self._resource_id,
-                False,
-            )
-            if not success:
-                raise HomeAssistantError(
-                    f"Unable to release IHC input resource {self._resource_id}"
-                )
