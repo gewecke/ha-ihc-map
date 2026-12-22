@@ -53,3 +53,36 @@ class IHCResourceTraffic:
                     count for _, count in events
                 )
             return result
+
+
+
+class IHCControllerTrafficProxy:
+    """Count resource value requests while forwarding all controller methods."""
+
+    def __init__(self, controller: object, traffic: IHCResourceTraffic) -> None:
+        """Wrap one controller connection with local traffic accounting."""
+        self._controller = controller
+        self.traffic_stats = traffic
+
+    def __getattr__(self, name: str) -> object:
+        """Forward controller methods and count resource operations."""
+        method = getattr(self._controller, name)
+        if name == "get_runtime_values":
+            def get_many(resource_ids: list[int], *args: object, **kwargs: object) -> object:
+                self.traffic_stats.record("reads", len(resource_ids))
+                return method(resource_ids, *args, **kwargs)
+
+            return get_many
+        if name == "get_runtime_value":
+            def get_one(resource_id: int, *args: object, **kwargs: object) -> object:
+                self.traffic_stats.record("reads")
+                return method(resource_id, *args, **kwargs)
+
+            return get_one
+        if name.startswith("set_runtime_value_"):
+            def set_value(resource_id: int, *args: object, **kwargs: object) -> object:
+                self.traffic_stats.record("writes")
+                return method(resource_id, *args, **kwargs)
+
+            return set_value
+        return method
