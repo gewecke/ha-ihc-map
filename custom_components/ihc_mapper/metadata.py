@@ -277,6 +277,18 @@ def resolve_resource_roles(
         except (ValueError, TypeError):
             continue
 
+    def selected_choice(setting_id: str) -> str | None:
+        selected = current.get(setting_id)
+        if selected is not None or live:
+            return selected
+        setting = by_id.get(setting_id)
+        if setting is None:
+            return None
+        try:
+            return _normal_id(setting.get("inivalue"))
+        except ValueError:
+            return None
+
     result: dict[int, str] = {}
     seen: set[str] = set()
     for raw_target, entry in entries.items():
@@ -317,7 +329,7 @@ def resolve_resource_roles(
                 if expected not in selector[1]:
                     guard_ok = False
                     break
-                selected = current.get(selector[0])
+                selected = selected_choice(selector[0])
                 if selected is None or selected != expected:
                     guard_ok = False
                     break
@@ -466,3 +478,36 @@ def product_entity_type(note: str | None, *, eligible: bool) -> str | None:
         return None
     entity_type = preference.get("entityType")
     return entity_type if entity_type in {"switch", "light"} else None
+
+
+def resolve_project_roles(
+    project_root: ElementTree.Element | None,
+    block_nodes: Mapping[int, ElementTree.Element],
+    runtime_values: Mapping[int, object],
+) -> dict[int, str]:
+    """Resolve all block declarations from current runtime enum choice IDs."""
+    if project_root is None:
+        return {}
+    values: dict[str, str] = {}
+    for setting_id, raw_choice in runtime_values.items():
+        try:
+            if isinstance(raw_choice, str) and raw_choice.lower().startswith("_0x"):
+                choice_id = _normal_id(raw_choice)
+            elif isinstance(raw_choice, int) and not isinstance(raw_choice, bool):
+                choice_id = f"_0x{raw_choice:x}"
+            elif isinstance(raw_choice, str):
+                choice_id = f"_0x{int(raw_choice, 10):x}"
+            else:
+                continue
+        except (ValueError, TypeError):
+            continue
+        values[f"_0x{setting_id:x}"] = choice_id
+
+    resolved: dict[int, str] = {}
+    for block in block_nodes.values():
+        resolved.update(
+            resolve_resource_roles(
+                project_root, block, values=values, live=True
+            )
+        )
+    return resolved
