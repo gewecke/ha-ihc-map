@@ -6,6 +6,7 @@ from typing import Any
 
 from homeassistant.components.switch import SwitchDeviceClass, SwitchEntity
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity import DeviceInfo
@@ -21,7 +22,8 @@ from .const import (
     SIREN_PRODUCT_IDS,
     VALVE_PRODUCT_IDS,
 )
-from .controller import IHCFunctionBlockResource, IHCOutput
+from .controller import IHCFunctionBlockResource, IHCFunctionBlockSetting, IHCOutput
+from .fb_settings import BOOLEAN_TYPES, write_function_block_setting
 from .visibility import function_block_resource_hidden_by_default
 
 BOOLEAN_OUTPUT_TYPES = {
@@ -72,6 +74,14 @@ async def async_setup_entry(
         if resource.direction == "inputs"
         and resource.resource_type in FUNCTION_BLOCK_BOOLEAN_TYPES
         and not resource.keypress_input
+    )
+    async_add_entities(
+        IHCFunctionBlockSettingSwitch(runtime, element.id, setting)
+        for location in runtime.project.locations
+        for element in location.elements
+        if element.kind == "function_block"
+        for setting in element.function_block_settings
+        if setting.resource_type in BOOLEAN_TYPES
     )
 
 
@@ -203,3 +213,62 @@ class IHCFunctionBlockInputSwitch(CoordinatorEntity, SwitchEntity):
             )
         await self.coordinator.async_request_refresh()
 
+
+
+class IHCFunctionBlockSettingSwitch(CoordinatorEntity, SwitchEntity):
+    """Writable Boolean function-block configuration setting."""
+
+    _attr_has_entity_name = True
+    _attr_entity_category = EntityCategory.CONFIG
+    _attr_device_class = SwitchDeviceClass.SWITCH
+
+    def __init__(
+        self,
+        runtime: IHCMapRuntimeData,
+        element_id: int,
+        setting: IHCFunctionBlockSetting,
+    ) -> None:
+        """Initialize a Boolean setting in the controller configuration channel."""
+        super().__init__(runtime.settings_coordinator)
+        self._runtime = runtime
+        self._setting = setting
+        self._attr_unique_id = f"ihc_setting_{setting.id}"
+        self._attr_name = setting.name
+        self._attr_device_info = DeviceInfo(
+            identifiers={(DOMAIN, f"ihc_functionblock_{element_id}")}
+        )
+
+    @property
+    def suggested_object_id(self) -> str:
+        """Use the stable resource ID for the setting entity ID."""
+        return f"ihc_setting_{self._setting.id}"
+
+    @property
+    def available(self) -> bool:
+        """Report availability when the controller returned a Boolean setting."""
+        return super().available and isinstance(
+            self.coordinator.data.get(self._setting.id), bool
+        )
+
+    @property
+    def is_on(self) -> bool:
+        """Return the current configured value."""
+        return bool(self.coordinator.data.get(self._setting.id, False))
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        """Apply the configured value immediately through IHC's setting channel."""
+        await self._set_value(True)
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        """Apply the configured value immediately through IHC's setting channel."""
+        await self._set_value(False)
+
+    async def _set_value(self, value: bool) -> None:
+        success = await self.hass.async_add_executor_job(
+            write_function_block_setting, self._runtime.controller, self._setting, value
+        )
+        if not success:
+            raise HomeAssistantError(
+                f"Unable to set IHC function-block setting {self._setting.id}"
+            )
+        await self.coordinator.async_request_refresh()
