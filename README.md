@@ -86,8 +86,14 @@ precedence over HCS metadata.
 
 Wireless product devices expose battery diagnostics. Their battery percentage is
 synthetic because the controller reports normal/low status rather than a
-percentage. The RSSI diagnostic is disabled by default. Where project links
-exist, they are exposed as diagnostic metadata on the corresponding device.
+percentage. The battery status entity is hidden by default, and the RSSI
+diagnostic is disabled by default. Where project links exist, they are exposed
+as diagnostic metadata on the corresponding device.
+
+The `ihc_mapper.apply_visibility_rules` service reapplies current visibility
+and enabled defaults to existing entities. It resets manual hidden/disabled
+choices and reloads entries when enabled states change, so controller
+subscriptions match the updated set.
 
 Entity unique IDs use decimal IHC resource IDs. Renaming a product, function
 block, location, or resource therefore does not change its resource-based entity
