@@ -38,6 +38,22 @@ from .coordinator import read_runtime_values
 from .visibility import hidden_function_block_entity_unique_ids
 
 _LOGGER = logging.getLogger(__name__)
+
+
+def _hardware_revision_label(revision: str | None) -> str | None:
+    """Add the matching IHC Visual generation to known hardware revisions."""
+    if not revision or not revision.strip():
+        return None
+
+    revision = revision.strip()
+    major_revision = revision.partition(".")[0]
+    visual_generation = {
+        "6": "IHC Visual 2",
+        "7": "IHC Visual 3",
+    }.get(major_revision)
+    if visual_generation is None:
+        return revision
+    return f"{revision} ({visual_generation})"
 PLATFORMS = [
     Platform.BINARY_SENSOR,
     Platform.BUTTON,
@@ -180,7 +196,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         ),
         serial_number=controller_serial,
         sw_version=controller_info.get("version"),
-        hw_version=controller_info.get("hw_revision"),
+        hw_version=_hardware_revision_label(controller_info.get("hw_revision")),
         configuration_url=url,
     )
 
