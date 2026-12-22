@@ -78,6 +78,10 @@ async def async_setup_entry(
     )
     controller_key = entry.unique_id or entry.entry_id
     async_add_entities(
+        IHCResourceTrafficSensor(runtime, metric)
+        for metric in RESOURCE_TRAFFIC_METRICS
+    )
+    async_add_entities(
         [
             IHCControllerDiagnosticSensor(
                 runtime,
@@ -161,6 +165,52 @@ async def async_setup_entry(
         for setting in element.function_block_settings
         if not setting_is_writable(setting)
     )
+
+
+RESOURCE_TRAFFIC_METRICS = (
+    ("reads_total", "Resource values read (session)", "resources", True),
+    ("writes_total", "Resource write requests (session)", "resources", True),
+    ("updates_total", "Resource updates received (session)", "resources", True),
+    ("reads_per_minute", "Resource values read per minute", "resources/min", False),
+    ("writes_per_minute", "Resource write requests per minute", "resources/min", False),
+    ("updates_per_minute", "Resource updates received per minute", "resources/min", False),
+    ("reads_per_hour", "Resource values read per hour", "resources/h", False),
+    ("writes_per_hour", "Resource write requests per hour", "resources/h", False),
+    ("updates_per_hour", "Resource updates received per hour", "resources/h", False),
+)
+
+
+class IHCResourceTrafficSensor(CoordinatorEntity, SensorEntity):
+    """Expose local per-controller resource traffic statistics."""
+
+    _attr_has_entity_name = True
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+
+    def __init__(
+        self,
+        runtime: IHCMapRuntimeData,
+        metric: tuple[str, str, str, bool],
+    ) -> None:
+        """Initialize one controller traffic statistic."""
+        super().__init__(runtime.traffic_coordinator)
+        self._metric_key, self._attr_name, self._attr_native_unit_of_measurement, total = metric
+        self._attr_unique_id = f"ihc_controller_traffic_{self._metric_key}"
+        self._attr_state_class = (
+            SensorStateClass.TOTAL_INCREASING if total else SensorStateClass.MEASUREMENT
+        )
+        self._attr_device_info = DeviceInfo(
+            identifiers={(DOMAIN, f"controller_{runtime.controller_device_id}")}
+        )
+
+    @property
+    def suggested_object_id(self) -> str:
+        """Use a stable controller-specific traffic entity ID."""
+        return self._attr_unique_id
+
+    @property
+    def native_value(self) -> int:
+        """Return the latest local traffic statistic."""
+        return self.coordinator.data.get(self._metric_key, 0)
 
 
 class IHCWirelessSignalSensor(CoordinatorEntity, SensorEntity):
