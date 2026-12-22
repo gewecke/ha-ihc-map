@@ -8,7 +8,7 @@ from homeassistant.components.light import ATTR_BRIGHTNESS, ColorMode
 from homeassistant.components.select import SelectEntity
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import ATTR_ENTITY_ID, EntityCategory
-from homeassistant.core import HomeAssistant, callback
+from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity import DeviceInfo
@@ -209,7 +209,7 @@ class IHCFunctionBlockSlaveLightSelect(CoordinatorEntity, SelectEntity):
         labels = {
             (
                 f"{label} ({entity_id})"
-                if counts[label] > 1
+                if counts[label] > 1 or label == "No slave light"
                 else label
             ): entity_id
             for label, entity_id in sorted(candidates, key=lambda item: item[0].casefold())
@@ -278,7 +278,7 @@ class IHCFunctionBlockSlaveLightSelect(CoordinatorEntity, SelectEntity):
             self._target_listener_remove = None
 
     @callback
-    def _async_target_state_changed(self, event) -> None:
+    def _async_target_state_changed(self, event: Event) -> None:
         """Apply the current source value when a target first becomes available."""
         old_state = event.data.get("old_state")
         new_state = event.data.get("new_state")
