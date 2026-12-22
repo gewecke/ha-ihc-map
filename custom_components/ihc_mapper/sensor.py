@@ -118,7 +118,7 @@ class IHCWirelessSignalSensor(CoordinatorEntity, SensorEntity):
         """Return the controller reading for this product's wireless serial."""
         if self._wireless_serial_number is None:
             return None
-        return self.coordinator.data.get(self._wireless_serial_number)
+        return (self.coordinator.data or {}).get(self._wireless_serial_number)
 
     @property
     def available(self) -> bool:
