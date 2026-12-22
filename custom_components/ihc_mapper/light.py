@@ -20,7 +20,7 @@ from .controller import IHCFunctionBlockResource, IHCOutput
 from .visibility import function_block_resource_hidden_by_default
 
 
-def _ihc_level_to_brightness(level: int | float) -> int:
+def ihc_level_to_brightness(level: int | float) -> int:
     """Convert IHC's integer 0–100 level to HA brightness with half-up rounding."""
     bounded_level = max(0, min(100, round(level)))
     return (bounded_level * 255 + 50) // 100
@@ -146,7 +146,7 @@ class IHCProductDimmingLight(CoordinatorEntity, LightEntity, RestoreEntity):
         level = _current_ihc_level(self.coordinator.data, self._output.id)
         if level is None or level == 0:
             return self._last_non_zero_brightness or 0
-        self._last_non_zero_brightness = _ihc_level_to_brightness(level)
+        self._last_non_zero_brightness = ihc_level_to_brightness(level)
         return self._last_non_zero_brightness
 
     @property
@@ -171,7 +171,7 @@ class IHCProductDimmingLight(CoordinatorEntity, LightEntity, RestoreEntity):
             else:
                 value = 100
         if value > 0:
-            self._last_non_zero_brightness = _ihc_level_to_brightness(value)
+            self._last_non_zero_brightness = ihc_level_to_brightness(value)
         success = await self.hass.async_add_executor_job(
             self._runtime.controller.set_runtime_value_int, self._output.id, value
         )
@@ -185,7 +185,7 @@ class IHCProductDimmingLight(CoordinatorEntity, LightEntity, RestoreEntity):
         """Set the output to zero while retaining its current brightness."""
         current_level = _current_ihc_level(self.coordinator.data, self._output.id)
         if current_level is not None and current_level > 0:
-            self._last_non_zero_brightness = _ihc_level_to_brightness(current_level)
+            self._last_non_zero_brightness = ihc_level_to_brightness(current_level)
         success = await self.hass.async_add_executor_job(
             self._runtime.controller.set_runtime_value_int, self._output.id, 0
         )
@@ -257,7 +257,7 @@ class IHCFunctionBlockDimmingLight(CoordinatorEntity, LightEntity, RestoreEntity
         level = _current_ihc_level(self.coordinator.data, self._resource.id)
         if level is None or level == 0:
             return self._last_non_zero_brightness or 0
-        self._last_non_zero_brightness = _ihc_level_to_brightness(level)
+        self._last_non_zero_brightness = ihc_level_to_brightness(level)
         return self._last_non_zero_brightness
 
     @property
@@ -282,7 +282,7 @@ class IHCFunctionBlockDimmingLight(CoordinatorEntity, LightEntity, RestoreEntity
             else:
                 value = 100
         if value > 0:
-            self._last_non_zero_brightness = _ihc_level_to_brightness(value)
+            self._last_non_zero_brightness = ihc_level_to_brightness(value)
         success = await self.hass.async_add_executor_job(
             self._runtime.controller.set_runtime_value_int,
             self._resource.id,
@@ -298,7 +298,7 @@ class IHCFunctionBlockDimmingLight(CoordinatorEntity, LightEntity, RestoreEntity
         """Set the light level to zero while retaining its current brightness."""
         current_level = _current_ihc_level(self.coordinator.data, self._resource.id)
         if current_level is not None and current_level > 0:
-            self._last_non_zero_brightness = _ihc_level_to_brightness(current_level)
+            self._last_non_zero_brightness = ihc_level_to_brightness(current_level)
         success = await self.hass.async_add_executor_job(
             self._runtime.controller.set_runtime_value_int,
             self._resource.id,
