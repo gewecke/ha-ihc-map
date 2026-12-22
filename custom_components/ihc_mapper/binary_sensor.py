@@ -331,7 +331,7 @@ class IHCWirelessBatteryBinarySensor(CoordinatorEntity, BinarySensorEntity):
             else "Low"
         )
         return {
-            "wireless_serial": f"0x{self._wireless_serial_number:016X}",
+            "wireless_serial": self._wireless_serial_number,
             "battery_code": battery_code,
             "battery_status": battery_status,
         }
