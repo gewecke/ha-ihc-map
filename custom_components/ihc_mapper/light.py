@@ -15,7 +15,7 @@ from homeassistant.helpers.restore_state import RestoreEntity
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from . import IHCMapRuntimeData
-from .const import DOMAIN, LIGHT_PRODUCT_IDS
+from .const import DOMAIN
 from .controller import IHCFunctionBlockResource, IHCOutput
 from .visibility import function_block_resource_hidden_by_default
 
@@ -60,7 +60,7 @@ async def async_setup_entry(
         for element in location.elements
         if element.kind == "product"
         for output in element.outputs
-        if runtime.product_is_light(element)
+        if runtime.product_output_is_light(element, output)
         and output.resource_type
         in {"dataline_output", "airlink_relay", "airlink_dimming"}
     )
