@@ -70,7 +70,7 @@ async def async_setup_entry(
         and element.wireless_serial_number is not None
     )
     async_add_entities(
-        IHCControllerUptimeSensor(runtime, entry.unique_id or entry.entry_id)
+        [IHCControllerUptimeSensor(runtime, entry.unique_id or entry.entry_id)]
     )
     controller_key = entry.unique_id or entry.entry_id
     async_add_entities(
