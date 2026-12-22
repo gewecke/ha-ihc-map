@@ -276,7 +276,7 @@ class IHCWirelessBatterySensor(CoordinatorEntity, SensorEntity):
 
 
 class IHCControllerDiagnosticSensor(SensorEntity):
-    """Expose one running-project field as a controller diagnostic entity."""
+    """Expose one controller detail as a diagnostic entity."""
 
     _attr_has_entity_name = True
     _attr_entity_category = EntityCategory.DIAGNOSTIC
@@ -289,7 +289,7 @@ class IHCControllerDiagnosticSensor(SensorEntity):
         name: str,
         value: str | None,
     ) -> None:
-        """Initialize a project metadata sensor on the controller device."""
+        """Initialize a controller diagnostic sensor."""
         self._attr_unique_id = f"ihc_controller_{field_id}_{entry_key}"
         self._attr_name = name
         self._attr_native_value = value or None
