@@ -136,22 +136,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     if entry.title != title:
         hass.config_entries.async_update_entry(entry, title=title)
 
-    device_registry = dr.async_get(hass)
-    controller_device = device_registry.async_get_or_create(
-        config_entry_id=entry.entry_id,
-        identifiers={(DOMAIN, f"controller_{entry.unique_id or entry.entry_id}")},
-        manufacturer=controller_info.get("brand") or "IHC",
-        model=project.name or "IHC Controller",
-        model_id=project_model_id,
-        name=(
-            f"IHC Controller: {controller_serial or 'Unknown'} "
-            f"@{controller_ip}"
-        ),
-        serial_number=controller_serial,
-        sw_version=controller_info.get("version"),
-        hw_version=controller_info.get("hw_revision"),
-        configuration_url=url,
-    )
     try:
         controller_info_result = await hass.async_add_executor_job(
             controller.client.get_system_info
@@ -179,6 +163,23 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     project_model_id = " / ".join(
         project_id for project_id in project_ids if project_id
     ) or None
+
+    device_registry = dr.async_get(hass)
+    controller_device = device_registry.async_get_or_create(
+        config_entry_id=entry.entry_id,
+        identifiers={(DOMAIN, f"controller_{entry.unique_id or entry.entry_id}")},
+        manufacturer=controller_info.get("brand") or "IHC",
+        model=project.name or "IHC Controller",
+        model_id=project_model_id,
+        name=(
+            f"IHC Controller: {controller_serial or 'Unknown'} "
+            f"@{controller_ip}"
+        ),
+        serial_number=controller_serial,
+        sw_version=controller_info.get("version"),
+        hw_version=controller_info.get("hw_revision"),
+        configuration_url=url,
+    )
 
     area_mappings = entry.options.get(CONF_AREA_MAPPINGS, {})
 
