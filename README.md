@@ -6,7 +6,7 @@ IHC locations can be mapped to Home Assistant areas.
 
 ## Install
 
-In HACS, add `gewecke/ha-ihc-map` as a custom repository with the category
+In HACS, add `https://github.com/gewecke/ha-ihc-map.git` as a custom repository with the category
 **Integration**, install **IHC Mapper**, then restart Home Assistant.
 
 ## Set up
