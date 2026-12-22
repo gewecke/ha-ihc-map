@@ -694,7 +694,7 @@ def _valid_function_block_light_targets(
         if element.kind == "function_block"
         for resource in element.function_block_resources
         if resource.direction == "outputs"
-        and resource.resource_type == "resource_light"
+        and resource.resource_type == "resource_light_level"
     }
     result: dict[int, str] = {}
     for raw_id, target in stored.items():
