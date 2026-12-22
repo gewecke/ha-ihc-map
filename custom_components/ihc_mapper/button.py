@@ -13,6 +13,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from . import IHCMapRuntimeData
 from .const import BUTTON_PRODUCT_IDS, DOMAIN
+from .visibility import function_block_input_is_pulse
 
 
 async def async_setup_entry(
@@ -48,7 +49,8 @@ async def async_setup_entry(
         for element in location.elements
         if element.kind == "function_block"
         for resource in element.function_block_resources
-        if resource.direction == "inputs" and resource.keypress_input
+        if resource.direction == "inputs"
+        and function_block_input_is_pulse(resource, runtime.function_block_roles)
     )
 
 
