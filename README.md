@@ -84,6 +84,13 @@ precedence over HCS metadata.
 - Numeric outputs are sensors, except light-level outputs, which are dimmable
   lights.
 
+Each function-block light-level output also has a **Slave light** selector on its
+function-block device. Choose a brightness-capable Home Assistant light to have
+it follow the IHC level: zero turns it off, and a nonzero level sets its
+brightness. The IHC output remains the source of truth; changes made directly
+to the selected HA light are not sent back to IHC. Each output can be mapped to
+one target, and one target may be used by multiple outputs.
+
 Wireless product devices expose battery diagnostics. Their battery percentage is
 synthetic because the controller reports normal/low status rather than a
 percentage. The battery status entity is hidden by default, and the RSSI
