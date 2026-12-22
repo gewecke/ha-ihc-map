@@ -185,6 +185,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     controller_serial = controller_info.get("serial_number")
     controller_ip = urlsplit(url).hostname or url
+    controller_info["ip_address"] = controller_ip
     device_registry = dr.async_get(hass)
     controller_device = device_registry.async_get_or_create(
         config_entry_id=entry.entry_id,
