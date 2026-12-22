@@ -13,7 +13,11 @@ from homeassistant.const import CONF_HOST, CONF_PASSWORD, CONF_USERNAME
 from homeassistant.core import callback
 from homeassistant.helpers import area_registry, selector
 
-from .const import CONF_AREA_MAPPINGS, DOMAIN
+from .const import (
+    CONF_AREA_MAPPINGS,
+    CONF_PRODUCT_ENTITY_OVERRIDES,
+    DOMAIN,
+)
 from .controller import (
     ControllerAuthenticationError,
     ControllerProjectError,
@@ -250,7 +254,9 @@ class IHCMapOptionsFlow(config_entries.OptionsFlow):
     def __init__(self) -> None:
         """Initialize the options flow."""
         self._locations: tuple[IHCLocation, ...] = ()
+        self._elements = ()
         self._location_fields: dict[str, str] = {}
+        self._product_type_fields: dict[str, str] = {}
 
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
@@ -262,9 +268,21 @@ class IHCMapOptionsFlow(config_entries.OptionsFlow):
                 for field, location_id in self._location_fields.items()
                 if user_input.get(field)
             }
+            overrides = dict(
+                self.config_entry.options.get(CONF_PRODUCT_ENTITY_OVERRIDES, {})
+            )
+            for field, element_id in self._product_type_fields.items():
+                selected = user_input.get(field, "")
+                if selected in {"light", "switch"}:
+                    overrides[element_id] = selected
+                else:
+                    overrides.pop(element_id, None)
             return self.async_create_entry(
                 title="",
-                data={CONF_AREA_MAPPINGS: mappings},
+                data={
+                    CONF_AREA_MAPPINGS: mappings,
+                    CONF_PRODUCT_ENTITY_OVERRIDES: overrides,
+                },
             )
 
         errors: dict[str, str] = {}
@@ -278,6 +296,11 @@ class IHCMapOptionsFlow(config_entries.OptionsFlow):
             )
             await self.hass.async_add_executor_job(controller.disconnect, 5)
             self._locations = project.locations
+            self._elements = tuple(
+                element
+                for location in project.locations
+                for element in location.elements
+            )
         except (
             InvalidControllerHost,
             ControllerAuthenticationError,
@@ -287,6 +310,11 @@ class IHCMapOptionsFlow(config_entries.OptionsFlow):
             runtime_data = getattr(self.config_entry, "runtime_data", None)
             project = getattr(runtime_data, "project", None)
             self._locations = getattr(project, "locations", ())
+            self._elements = tuple(
+                element
+                for location in self._locations
+                for element in location.elements
+            )
         except Exception:  # noqa: BLE001
             _LOGGER.exception("Unexpected error while loading IHC location mappings")
             errors["base"] = "cannot_connect"
@@ -298,8 +326,12 @@ class IHCMapOptionsFlow(config_entries.OptionsFlow):
         choices = {"": "Not mapped"}
         choices.update({area.id: area.name for area in areas})
         current_mappings = self.config_entry.options.get(CONF_AREA_MAPPINGS, {})
+        current_overrides = self.config_entry.options.get(
+            CONF_PRODUCT_ENTITY_OVERRIDES, {}
+        )
         fields: dict[vol.Marker, Any] = {}
         self._location_fields = {}
+        self._product_type_fields = {}
 
         for location in self._locations:
             field = _location_field_label(location.name, self._location_fields)
@@ -310,6 +342,27 @@ class IHCMapOptionsFlow(config_entries.OptionsFlow):
             fields[
                 vol.Optional(field, default=default_area)
             ] = vol.In(choices)
+
+        entity_type_choices = {
+            "": "Use HCS preference or product catalogue",
+            "light": "Light",
+            "switch": "Switch",
+        }
+        used_product_labels: dict[str, str] = {}
+        for element in self._elements:
+            if not element.entity_type_preference_eligible:
+                continue
+            field = _location_field_label(
+                f"{element.name} [{element.id}] - Represent as",
+                used_product_labels,
+            )
+            self._product_type_fields[field] = str(element.id)
+            selected = current_overrides.get(str(element.id), "")
+            if selected not in {"light", "switch"}:
+                selected = ""
+            fields[vol.Optional(field, default=selected)] = vol.In(
+                entity_type_choices
+            )
 
         return self.async_show_form(
             step_id="init",
