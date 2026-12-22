@@ -72,6 +72,20 @@ async def async_setup_entry(
     async_add_entities(
         IHCControllerUptimeSensor(runtime, entry.unique_id or entry.entry_id)
     )
+    controller_key = entry.unique_id or entry.entry_id
+    async_add_entities(
+        [
+            IHCControllerProjectSensor(
+                runtime, controller_key, "project_name", "Project Name", runtime.project.name
+            ),
+            IHCControllerProjectSensor(
+                runtime, controller_key, "project_id1", "Project ID1", runtime.project.id1
+            ),
+            IHCControllerProjectSensor(
+                runtime, controller_key, "project_id2", "Project ID2", runtime.project.id2
+            ),
+        ]
+    )
     async_add_entities(
         IHCProductSensor(runtime, element.id, input_resource)
         for location in runtime.project.locations
@@ -235,6 +249,34 @@ class IHCWirelessBatterySensor(CoordinatorEntity, SensorEntity):
         }
 
 
+class IHCControllerProjectSensor(SensorEntity):
+    """Expose one running-project field as a controller diagnostic entity."""
+
+    _attr_has_entity_name = True
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+
+    def __init__(
+        self,
+        runtime: IHCMapRuntimeData,
+        entry_key: str,
+        field_id: str,
+        name: str,
+        value: str | None,
+    ) -> None:
+        """Initialize a project metadata sensor on the controller device."""
+        self._attr_unique_id = f"ihc_controller_{field_id}_{entry_key}"
+        self._attr_name = name
+        self._attr_native_value = value or None
+        self._attr_device_info = DeviceInfo(
+            identifiers={(DOMAIN, f"controller_{entry_key}")}
+        )
+
+    @property
+    def suggested_object_id(self) -> str:
+        """Use a stable controller-specific object ID."""
+        return self._attr_unique_id
+
+
 class IHCControllerUptimeSensor(SensorEntity):
     """Expose the controller uptime snapshot and its system information."""
 
@@ -248,12 +290,7 @@ class IHCControllerUptimeSensor(SensorEntity):
         uptime = runtime.controller_info.get("uptime")
         self._attr_unique_id = f"ihc_controller_uptime_{entry_key}"
         self._attr_native_value = uptime or "Unknown"
-        self._attr_extra_state_attributes = {
-            **runtime.controller_info,
-            "project_name": runtime.project.name,
-            "project_id1": runtime.project.id1,
-            "project_id2": runtime.project.id2,
-        }
+        self._attr_extra_state_attributes = dict(runtime.controller_info)
         self._attr_device_info = DeviceInfo(
             identifiers={
                 (DOMAIN, f"controller_{entry_key}")
