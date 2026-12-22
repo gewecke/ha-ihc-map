@@ -27,9 +27,22 @@ from .controller import (
 _LOGGER = logging.getLogger(__name__)
 
 
+def _normalized_area_name(name: str) -> str:
+    """Lowercase a name and remove every character that is not a letter."""
+    return "".join(character.lower() for character in name if character.isalpha())
+
+
 def _matching_area_id(location_name: str, areas: list[Any]) -> str:
-    """Return the ID of the sole area whose name exactly matches a location."""
-    matching_area_ids = [area.id for area in areas if area.name == location_name]
+    """Return the ID of the sole area matching a normalized location name."""
+    normalized_location_name = _normalized_area_name(location_name)
+    if not normalized_location_name:
+        return ""
+
+    matching_area_ids = [
+        area.id
+        for area in areas
+        if _normalized_area_name(area.name) == normalized_location_name
+    ]
     return matching_area_ids[0] if len(matching_area_ids) == 1 else ""
 
 
