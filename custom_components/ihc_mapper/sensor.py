@@ -110,6 +110,13 @@ async def async_setup_entry(
                 "Automatic DST",
                 runtime.controller_info.get("automatic_dst"),
             ),
+            IHCControllerDiagnosticSensor(
+                runtime,
+                controller_key,
+                "ip_address",
+                "IP Address",
+                runtime.controller_info.get("ip_address"),
+            ),
         ]
     )
     async_add_entities(
@@ -319,7 +326,7 @@ class IHCControllerUptimeSensor(SensorEntity):
         self._attr_extra_state_attributes = {
             key: value
             for key, value in runtime.controller_info.items()
-            if key not in {"time_zone", "automatic_dst"}
+            if key not in {"time_zone", "automatic_dst", "ip_address"}
         }
         self._attr_device_info = DeviceInfo(
             identifiers={
