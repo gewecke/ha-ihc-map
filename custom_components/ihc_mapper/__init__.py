@@ -40,7 +40,10 @@ from .controller import (
 )
 from .fb_settings import read_function_block_settings
 from .coordinator import read_runtime_values
-from .visibility import hidden_function_block_entity_unique_ids
+from .visibility import (
+    disabled_by_default_entity_unique_ids,
+    hidden_function_block_entity_unique_ids,
+)
 from .traffic import IHCControllerTrafficProxy, IHCResourceTraffic
 from .metadata import referenced_role_settings, resolve_project_roles
 
@@ -119,21 +122,27 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
     async def async_apply_visibility_rules(call: ServiceCall) -> None:
         """Apply the current visibility rules to existing IHC Mapper entities."""
         hidden_unique_ids_by_entry: dict[str, set[str]] = {}
+        disabled_unique_ids_by_entry: dict[str, set[str]] = {}
         for config_entry in hass.config_entries.async_entries(DOMAIN):
             runtime = getattr(config_entry, "runtime_data", None)
             if isinstance(runtime, IHCMapRuntimeData):
                 hidden_unique_ids_by_entry[config_entry.entry_id] = (
                     hidden_function_block_entity_unique_ids(runtime.project)
                 )
+                disabled_unique_ids_by_entry[config_entry.entry_id] = (
+                    disabled_by_default_entity_unique_ids(runtime.project)
+                )
 
         entity_registry = er.async_get(hass)
         updated = 0
+        disabled_state_changed: set[str] = set()
 
         for entity in tuple(entity_registry.entities.values()):
             if entity.platform != DOMAIN or entity.config_entry_id is None:
                 continue
             hidden_unique_ids = hidden_unique_ids_by_entry.get(entity.config_entry_id)
-            if hidden_unique_ids is None:
+            disabled_unique_ids = disabled_unique_ids_by_entry.get(entity.config_entry_id)
+            if hidden_unique_ids is None or disabled_unique_ids is None:
                 continue
 
             is_wireless_battery_status = (
@@ -147,19 +156,29 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
                 or is_wireless_battery_status
                 else None
             )
-            if entity.hidden_by == hidden_by:
+            disabled_by = (
+                er.RegistryEntryDisabler.INTEGRATION
+                if entity.unique_id in disabled_unique_ids
+                else None
+            )
+            if entity.hidden_by == hidden_by and entity.disabled_by == disabled_by:
                 continue
 
             entity_registry.async_update_entity(
                 entity.entity_id,
                 hidden_by=hidden_by,
+                disabled_by=disabled_by,
             )
+            if entity.disabled_by != disabled_by:
+                disabled_state_changed.add(entity.config_entry_id)
             updated += 1
 
         _LOGGER.info(
-            "Applied IHC Mapper visibility rules to %s entity registry entries",
+            "Applied IHC Mapper visibility and enablement defaults to %s entity registry entries",
             updated,
         )
+        for entry_id in disabled_state_changed:
+            await hass.config_entries.async_reload(entry_id)
 
     hass.services.async_register(
         DOMAIN,
