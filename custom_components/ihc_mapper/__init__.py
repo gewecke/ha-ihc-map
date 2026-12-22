@@ -487,13 +487,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         settings_coordinator.data or {},
     )
     function_block_roles.update(function_block_role_overrides)
-    raw_product_overrides = entry.options.get(CONF_PRODUCT_ENTITY_OVERRIDES, {})
-    product_entity_overrides = {
-        int(element_id): entity_type
-        for element_id, entity_type in raw_product_overrides.items()
-        if str(element_id).isdigit()
-        and entity_type in {"switch", "light"}
-    } if isinstance(raw_product_overrides, dict) else {}
+    product_entity_overrides = _valid_product_entity_overrides(
+        project,
+        entry.options.get(CONF_PRODUCT_ENTITY_OVERRIDES, {}),
+    )
     entry.runtime_data = IHCMapRuntimeData(
         controller,
         project,
@@ -643,6 +640,37 @@ def _valid_role_overrides(
             resource_id = int(raw_id)
         except (TypeError, ValueError):
             continue
-        if resource_id in valid_ids and role in {"state", "pulse"}:
+        if (
+            resource_id in valid_ids
+            and isinstance(role, str)
+            and role in {"state", "pulse"}
+        ):
             result[resource_id] = role
+    return result
+
+
+def _valid_product_entity_overrides(
+    project: IHCRunningProject, stored: object
+) -> dict[int, str]:
+    """Keep local switch/light preferences for eligible current actuators."""
+    if not isinstance(stored, dict):
+        return {}
+    eligible_ids = {
+        element.id
+        for location in project.locations
+        for element in location.elements
+        if element.kind == "product" and element.entity_type_preference_eligible
+    }
+    result: dict[int, str] = {}
+    for raw_id, entity_type in stored.items():
+        try:
+            element_id = int(raw_id)
+        except (TypeError, ValueError):
+            continue
+        if (
+            element_id in eligible_ids
+            and isinstance(entity_type, str)
+            and entity_type in {"switch", "light"}
+        ):
+            result[element_id] = entity_type
     return result
