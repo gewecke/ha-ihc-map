@@ -168,11 +168,16 @@ runtime representations and value options need explicit handling.
 - The `ihc_mapper.apply_visibility_rules` developer action reapplies current
   defaults to existing IHC Mapper entities. It changes visibility only and
   intentionally overrides manual visibility choices for those entities.
-- Revisit the HCS communication implementation as a reference, and consider an
-  HCS-inspired Python client or an `ihcsdk` fork only if we encounter concrete
-  problems with the current SDK. Examples include persistent notification
-  recovery failures, HTTPS request delays, or inability to detect and reconcile
-  controller project changes. Keep `ihcsdk` as the current implementation.
+- Respect entity enabled state when building controller subscriptions.
+  For now, reload the integration after enabling or disabling entities so the
+  subscription set is rebuilt; verify that reload clears the old SDK
+  subscriptions before relying on this behavior.
+- Revisit the HCS communication implementation as a reference, and consider
+  porting its client or extending `ihcsdk` if dynamic add/remove subscriptions
+  are needed instead of reloading. Other triggers include persistent
+  notification recovery failures, HTTPS request delays, or inability to detect
+  and reconcile controller project changes. Keep `ihcsdk` as the current
+  implementation.
 
 See [the IHC communication assessment](ihc-communication-assessment.md) for
 the source comparison and recommended triggers for revisiting this decision.
