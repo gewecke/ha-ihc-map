@@ -32,6 +32,7 @@ from .controller import (
     connect_and_fetch_project,
     controller_url,
     project_entry_title,
+    read_controller_time_settings,
     read_wireless_statuses,
 )
 from .coordinator import read_runtime_values
@@ -172,6 +173,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         }
     else:
         _LOGGER.warning("IHC controller did not return system information")
+
+    try:
+        controller_info.update(
+            await hass.async_add_executor_job(
+                read_controller_time_settings, controller
+            )
+        )
+    except Exception:  # noqa: BLE001
+        _LOGGER.exception("Unable to read IHC controller time settings")
 
     controller_serial = controller_info.get("serial_number")
     controller_ip = urlsplit(url).hostname or url
