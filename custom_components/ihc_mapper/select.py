@@ -15,7 +15,7 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from . import IHCMapRuntimeData
 from .const import CONF_FUNCTION_BLOCK_LIGHT_TARGETS, DOMAIN
-from .controller import IHCFunctionBlockSetting
+from .controller import IHCFunctionBlockResource, IHCFunctionBlockSetting
 from .fb_settings import write_function_block_setting
 from .light import ihc_level_to_brightness
 
@@ -151,7 +151,7 @@ class IHCFunctionBlockSlaveLightSelect(CoordinatorEntity, SelectEntity):
         runtime: IHCMapRuntimeData,
         entry: ConfigEntry,
         element_id: int,
-        resource: object,
+        resource: IHCFunctionBlockResource,
     ) -> None:
         """Create a device-scoped target selector for one FB light output."""
         super().__init__(runtime.output_coordinator)
