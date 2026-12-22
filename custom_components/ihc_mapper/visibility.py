@@ -36,6 +36,22 @@ def hidden_function_block_entity_unique_ids(
                 hidden.add(f"{prefix}{resource.id}")
     return hidden
 
+def disabled_by_default_entity_unique_ids(
+    project: IHCRunningProject,
+) -> set[str]:
+    """Return unique IDs for entities disabled by default."""
+    disabled: set[str] = set()
+    for location in project.locations:
+        for element in location.elements:
+            if element.kind == "product" and element.wireless_serial_number is not None:
+                disabled.add(f"ihc_rssi_{element.id}")
+            elif element.kind == "function_block":
+                disabled.update(
+                    f"ihc_private_{resource.id}"
+                    for resource in element.function_block_private_variables
+                )
+    return disabled
+
 
 
 def function_block_resource_role(
