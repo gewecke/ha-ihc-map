@@ -26,7 +26,10 @@ configured controller. HTTPS accepts the controller's self-signed certificate.
 The controller is represented as an **IHC Controller** device. Its device
 details include the controller serial, firmware, hardware revision, and brand.
 Diagnostic entities provide the project name, project IDs, IP address, time
-zone, and daylight-saving setting.
+zone, and daylight-saving setting. Controller diagnostics also include resource
+read request, write request, and received update totals for the current
+connection, plus rolling counts per minute and per hour. These counters are
+tracked locally and add no controller polling.
 
 Products and function blocks are registered as devices linked to the controller
 and assigned to the area mapped from their IHC location. Product device models
