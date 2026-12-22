@@ -75,26 +75,40 @@ async def async_setup_entry(
     controller_key = entry.unique_id or entry.entry_id
     async_add_entities(
         [
-            IHCControllerProjectSensor(
+            IHCControllerDiagnosticSensor(
                 runtime,
                 controller_key,
                 "project_name",
                 "Project Name",
                 runtime.project.name,
             ),
-            IHCControllerProjectSensor(
+            IHCControllerDiagnosticSensor(
                 runtime,
                 controller_key,
                 "project_id1",
                 "Project ID1",
                 runtime.project.id1,
             ),
-            IHCControllerProjectSensor(
+            IHCControllerDiagnosticSensor(
                 runtime,
                 controller_key,
                 "project_id2",
                 "Project ID2",
                 runtime.project.id2,
+            ),
+            IHCControllerDiagnosticSensor(
+                runtime,
+                controller_key,
+                "time_zone",
+                "Time Zone",
+                runtime.controller_info.get("time_zone"),
+            ),
+            IHCControllerDiagnosticSensor(
+                runtime,
+                controller_key,
+                "automatic_dst",
+                "Automatic DST",
+                runtime.controller_info.get("automatic_dst"),
             ),
         ]
     )
@@ -261,7 +275,7 @@ class IHCWirelessBatterySensor(CoordinatorEntity, SensorEntity):
         }
 
 
-class IHCControllerProjectSensor(SensorEntity):
+class IHCControllerDiagnosticSensor(SensorEntity):
     """Expose one running-project field as a controller diagnostic entity."""
 
     _attr_has_entity_name = True
@@ -302,7 +316,11 @@ class IHCControllerUptimeSensor(SensorEntity):
         uptime = runtime.controller_info.get("uptime")
         self._attr_unique_id = f"ihc_controller_uptime_{entry_key}"
         self._attr_native_value = uptime or "Unknown"
-        self._attr_extra_state_attributes = dict(runtime.controller_info)
+        self._attr_extra_state_attributes = {
+            key: value
+            for key, value in runtime.controller_info.items()
+            if key not in {"time_zone", "automatic_dst"}
+        }
         self._attr_device_info = DeviceInfo(
             identifiers={
                 (DOMAIN, f"controller_{entry_key}")
