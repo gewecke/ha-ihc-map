@@ -151,7 +151,7 @@ class IHCWirelessSignalSensor(CoordinatorEntity, SensorEntity):
         if self._wireless_serial_number is None:
             return {}
         return {
-            "wireless_serial": f"0x{self._wireless_serial_number:016X}",
+            "wireless_serial": self._wireless_serial_number,
             "raw_signal_strength": raw_signal,
             "recommended_minimum": 10,
             "maximum": 48,
