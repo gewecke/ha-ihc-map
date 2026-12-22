@@ -60,7 +60,7 @@ async def async_setup_entry(
         for element in location.elements
         if element.kind == "product"
         for output in element.outputs
-        if (element.product_identifier or "").lower() in LIGHT_PRODUCT_IDS
+        if runtime.product_is_light(element)
         and output.resource_type
         in {"dataline_output", "airlink_relay", "airlink_dimming"}
     )
