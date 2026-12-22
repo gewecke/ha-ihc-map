@@ -168,13 +168,13 @@ async def async_setup_entry(
 
 
 RESOURCE_TRAFFIC_METRICS = (
-    ("reads_total", "Resource values read (session)", "resources", True),
+    ("reads_total", "Resource read requests (session)", "resources", True),
     ("writes_total", "Resource write requests (session)", "resources", True),
     ("updates_total", "Resource updates received (session)", "resources", True),
-    ("reads_per_minute", "Resource values read per minute", "resources/min", False),
+    ("reads_per_minute", "Resource read requests per minute", "resources/min", False),
     ("writes_per_minute", "Resource write requests per minute", "resources/min", False),
     ("updates_per_minute", "Resource updates received per minute", "resources/min", False),
-    ("reads_per_hour", "Resource values read per hour", "resources/h", False),
+    ("reads_per_hour", "Resource read requests per hour", "resources/h", False),
     ("writes_per_hour", "Resource write requests per hour", "resources/h", False),
     ("updates_per_hour", "Resource updates received per hour", "resources/h", False),
 )
@@ -194,10 +194,19 @@ class IHCResourceTrafficSensor(CoordinatorEntity, SensorEntity):
     ) -> None:
         """Initialize one controller traffic statistic."""
         super().__init__(runtime.traffic_coordinator)
-        self._metric_key, self._attr_name, self._attr_native_unit_of_measurement, total = metric
-        self._attr_unique_id = f"ihc_controller_traffic_{self._metric_key}"
+        (
+            self._metric_key,
+            self._attr_name,
+            self._attr_native_unit_of_measurement,
+            total,
+        ) = metric
+        self._attr_unique_id = (
+            f"ihc_controller_traffic_{entry_key}_{self._metric_key}"
+        )
         self._attr_state_class = (
-            SensorStateClass.TOTAL_INCREASING if total else SensorStateClass.MEASUREMENT
+            SensorStateClass.TOTAL_INCREASING
+            if total
+            else SensorStateClass.MEASUREMENT
         )
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, f"controller_{entry_key}")}
@@ -205,8 +214,8 @@ class IHCResourceTrafficSensor(CoordinatorEntity, SensorEntity):
 
     @property
     def suggested_object_id(self) -> str:
-        """Use a stable controller-specific traffic entity ID."""
-        return self._attr_unique_id
+        """Use a stable traffic entity object ID."""
+        return f"ihc_controller_traffic_{self._metric_key}"
 
     @property
     def native_value(self) -> int:
