@@ -39,6 +39,7 @@ from .fb_settings import read_function_block_settings
 from .coordinator import read_runtime_values
 from .visibility import hidden_function_block_entity_unique_ids
 from .traffic import IHCControllerTrafficProxy, IHCResourceTraffic
+from .metadata import referenced_role_settings, resolve_project_roles
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -89,6 +90,8 @@ class IHCMapRuntimeData:
         dict[int, bool | int | float | str]
     ]
     traffic_coordinator: DataUpdateCoordinator[dict[str, int]]
+    function_block_roles: dict[int, str]
+    role_setting_ids: set[int]
 
 
 async def async_setup(hass: HomeAssistant, config: dict) -> bool:
@@ -303,6 +306,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         hass, entry, private_ids, "ihc_private_", default_enabled=False
     )
     input_ids.update(private_ids)
+    role_setting_ids: set[int] = set()
+    if project.metadata_xml is not None:
+        for block in project.function_block_xml.values():
+            role_setting_ids.update(
+                referenced_role_settings(project.metadata_xml, block)
+            )
+
     settings_ids = {
         setting.id
         for location in project.locations
@@ -313,6 +323,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     settings_ids = _enabled_resource_ids(
         hass, entry, settings_ids, "ihc_setting_", default_enabled=True
     )
+    settings_ids.update(role_setting_ids)
 
     wireless_serials = {
         element.wireless_serial_number
@@ -446,6 +457,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     entry.async_on_unload(traffic_coordinator.async_shutdown)
     await traffic_coordinator.async_config_entry_first_refresh()
 
+    function_block_roles = resolve_project_roles(
+        project.metadata_xml,
+        project.function_block_xml,
+        settings_coordinator.data or {},
+    )
     entry.runtime_data = IHCMapRuntimeData(
         controller,
         project,
@@ -456,7 +472,37 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         input_coordinator,
         settings_coordinator,
         traffic_coordinator,
+        function_block_roles,
+        role_setting_ids,
     )
+
+    role_reload_pending = False
+
+    def async_check_metadata_roles() -> None:
+        """Reload discovery only when a live HCS role changes entity type."""
+        nonlocal role_reload_pending
+        if role_reload_pending:
+            return
+        current = resolve_project_roles(
+            project.metadata_xml,
+            project.function_block_xml,
+            settings_coordinator.data or {},
+        )
+        if current == entry.runtime_data.function_block_roles:
+            return
+        entry.runtime_data.function_block_roles = current
+        role_reload_pending = True
+
+        async def async_reload_for_role_change() -> None:
+            nonlocal role_reload_pending
+            try:
+                await hass.config_entries.async_reload(entry.entry_id)
+            finally:
+                role_reload_pending = False
+
+        hass.async_create_task(async_reload_for_role_change())
+
+    entry.async_on_unload(settings_coordinator.async_add_listener(async_check_metadata_roles))
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
     def input_changed(resource_id: int, value: object) -> None:
@@ -477,6 +523,21 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         if not controller.add_notify_event(resource_id, input_changed, delayed=True):
             _LOGGER.warning(
                 "Unable to subscribe to IHC button input resource %s", resource_id
+            )
+
+    def role_setting_changed(resource_id: int, value: object) -> None:
+        """Refresh live role selectors and count their controller updates."""
+        if not _is_numeric_runtime_value(value):
+            return
+        traffic_stats.record("updates")
+        hass.add_job(settings_coordinator.async_request_refresh)
+
+    for resource_id in role_setting_ids:
+        if not controller.add_notify_event(
+            resource_id, role_setting_changed, delayed=True
+        ):
+            _LOGGER.warning(
+                "Unable to subscribe to HCS role setting resource %s", resource_id
             )
     return True
 
