@@ -65,6 +65,18 @@ class IHCFunctionBlockResource:
 
 
 @dataclass(frozen=True, slots=True)
+class IHCFunctionBlockSetting:
+    """A public function-block setting exposed through the controller config channel."""
+
+    id: int
+    name: str
+    resource_type: str
+    access: str | None = None
+    enum_type_id: int | None = None
+    enum_choices: tuple[tuple[int, str], ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
 class IHCWirelessStatus:
     """Controller-reported battery and signal readings for one wireless device."""
 
@@ -85,6 +97,8 @@ class IHCElement:
     outputs: tuple[IHCOutput, ...] = ()
     inputs: tuple[IHCInput, ...] = ()
     function_block_resources: tuple[IHCFunctionBlockResource, ...] = ()
+    function_block_settings: tuple[IHCFunctionBlockSetting, ...] = ()
+    function_block_private_variables: tuple[IHCFunctionBlockResource, ...] = ()
     wireless_serial_number: int | None = None
 
 
@@ -268,6 +282,7 @@ def fetch_project(controller: IHCController) -> IHCRunningProject:
             else ""
         )
 
+        enum_definitions = _enum_definitions(project)
         keypress_source_ids = _product_keypress_input_ids(project)
         resource_connections, resources_with_links = _resource_connections(project)
         function_block_input_ids, function_block_output_ids = (
@@ -281,6 +296,7 @@ def fetch_project(controller: IHCController) -> IHCRunningProject:
                 resources_with_links,
                 function_block_input_ids,
                 function_block_output_ids,
+                enum_definitions,
             )
             for group in groups.findall("./group")
             if group.attrib.get("id")
@@ -399,6 +415,37 @@ def _function_block_resource_ids(
     return input_ids, output_ids
 
 
+def _enum_definitions(
+    project: ElementTree.Element,
+) -> dict[int, tuple[int | None, tuple[tuple[int, str], ...]]]:
+    """Read project enum definition IDs and their labelled choices."""
+    definitions: dict[int, tuple[int | None, tuple[tuple[int, str], ...]]] = {}
+    group = project.find("./enum_definitions")
+    if group is None:
+        return definitions
+    for definition in group.findall("./enum_definition"):
+        definition_id = _resource_id(definition.attrib.get("id", ""))
+        if definition_id is None:
+            continue
+        enum_type_id = _resource_id(definition.attrib.get("typeid", ""))
+        choices = []
+        for choice in definition.findall("./enum_value"):
+            choice_id = _resource_id(choice.attrib.get("id", ""))
+            if choice_id is None:
+                continue
+            try:
+                index = int(choice.attrib.get("index", "0"))
+            except ValueError:
+                index = 0
+            choices.append((index, choice_id, choice.attrib.get("name", "").strip()))
+        choices.sort(key=lambda item: item[0])
+        definitions[definition_id] = (
+            enum_type_id,
+            tuple((choice_id, name) for _, choice_id, name in choices),
+        )
+    return definitions
+
+
 def _parse_location(
     group: ElementTree.Element,
     keypress_source_ids: set[int] | None = None,
@@ -406,6 +453,9 @@ def _parse_location(
     resources_with_links: set[int] | None = None,
     function_block_input_ids: set[int] | None = None,
     function_block_output_ids: set[int] | None = None,
+    enum_definitions: dict[
+        int, tuple[int | None, tuple[tuple[int, str], ...]]
+    ] | None = None,
 ) -> IHCLocation:
     """Read products and function blocks assigned to one project location."""
     location_id = group.attrib["id"]
@@ -415,6 +465,7 @@ def _parse_location(
     resources_with_links = resources_with_links or set()
     function_block_input_ids = function_block_input_ids or set()
     function_block_output_ids = function_block_output_ids or set()
+    enum_definitions = enum_definitions or {}
 
     def visit(parent: ElementTree.Element) -> None:
         for node in parent:
@@ -523,6 +574,10 @@ def _parse_location(
                 else ()
             )
             function_block_resources: tuple[IHCFunctionBlockResource, ...] = ()
+            function_block_settings: tuple[IHCFunctionBlockSetting, ...] = ()
+            function_block_private_variables: tuple[
+                IHCFunctionBlockResource, ...
+            ] = ()
             if kind == "function_block":
                 typed_resources: list[IHCFunctionBlockResource] = []
                 for direction in ("inputs", "outputs"):
@@ -579,6 +634,49 @@ def _parse_location(
                             )
                         )
                 function_block_resources = tuple(typed_resources)
+                settings_group = node.find("./settings")
+                settings: list[IHCFunctionBlockSetting] = []
+                if settings_group is not None:
+                    for resource in settings_group.iter():
+                        if resource is settings_group or not resource.tag.startswith("resource_"):
+                            continue
+                        resource_id = _resource_id(resource.attrib.get("id", ""))
+                        if resource_id is None:
+                            continue
+                        enum_definition_id = _resource_id(resource.attrib.get("typedef", ""))
+                        enum_type_id, enum_choices = enum_definitions.get(
+                            enum_definition_id, (None, ())
+                        ) if enum_definition_id is not None else (None, ())
+                        settings.append(
+                            IHCFunctionBlockSetting(
+                                id=resource_id,
+                                name=resource.attrib.get("name", "").strip() or resource.tag,
+                                resource_type=resource.tag,
+                                access=resource.attrib.get("access"),
+                                enum_type_id=enum_type_id,
+                                enum_choices=enum_choices,
+                            )
+                        )
+                function_block_settings = tuple(settings)
+
+                private_group = node.find("./internalsettings")
+                private_variables: list[IHCFunctionBlockResource] = []
+                if private_group is not None:
+                    for resource in private_group.iter():
+                        if resource is private_group or not resource.tag.startswith("resource_"):
+                            continue
+                        resource_id = _resource_id(resource.attrib.get("id", ""))
+                        if resource_id is None:
+                            continue
+                        private_variables.append(
+                            IHCFunctionBlockResource(
+                                id=resource_id,
+                                name=resource.attrib.get("name", "").strip() or resource.tag,
+                                resource_type=resource.tag,
+                                direction="private",
+                            )
+                        )
+                function_block_private_variables = tuple(private_variables)
 
             elements.append(
                 IHCElement(
@@ -590,6 +688,8 @@ def _parse_location(
                     outputs=outputs,
                     inputs=inputs,
                     function_block_resources=function_block_resources,
+                    function_block_settings=function_block_settings,
+                    function_block_private_variables=function_block_private_variables,
                     wireless_serial_number=(
                         _wireless_serial_number(node.attrib.get("serialnumber"))
                         if kind == "product" and node.tag == "product_airlink"
