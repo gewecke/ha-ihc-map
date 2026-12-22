@@ -21,7 +21,7 @@
       },
       "map_locations": {
         "title": "Location Mapping",
-        "description": "IHC location → Map to a Home Assistant area. A location is preselected when exactly one HA area has the same name. Review the mappings before continuing; leave any location unmapped if needed. The project contains {location_count} locations."
+        "description": "IHC location → Map to a Home Assistant area. A location is preselected when its name matches an HA area after lowercasing and removing non-letter characters. If multiple areas match, none is preselected. Review the mappings before continuing; leave any location unmapped if needed. The project contains {location_count} locations."
       }
     },
     "error": {
