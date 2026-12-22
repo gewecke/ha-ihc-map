@@ -84,6 +84,15 @@ class IHCControllerTrafficProxy:
                 return method(resource_id, *args, **kwargs)
 
             return get_one
+        if name == "cycle_bool_value":
+
+            def cycle_value(
+                resource_id: int, *args: object, **kwargs: object
+            ) -> object:
+                self.traffic_stats.record("writes", 2)
+                return method(resource_id, *args, **kwargs)
+
+            return cycle_value
         if name.startswith("set_runtime_value_"):
 
             def set_value(
