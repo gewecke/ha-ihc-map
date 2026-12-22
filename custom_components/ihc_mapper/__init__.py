@@ -21,6 +21,7 @@ from .const import (
     BINARY_SENSOR_PRODUCT_IDS,
     BUTTON_PRODUCT_IDS,
     CONF_AREA_MAPPINGS,
+    CONF_FUNCTION_BLOCK_LIGHT_TARGETS,
     CONF_FUNCTION_BLOCK_ROLE_OVERRIDES,
     CONF_PRODUCT_ENTITY_OVERRIDES,
     DOMAIN,
@@ -100,6 +101,7 @@ class IHCMapRuntimeData:
     role_setting_ids: set[int]
     function_block_role_overrides: dict[int, str]
     product_entity_overrides: dict[int, str]
+    function_block_light_targets: dict[int, str]
 
     def product_output_is_light(self, element, output) -> bool:
         """Resolve one output's HA domain without changing native dimmers."""
@@ -515,6 +517,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         project,
         entry.options.get(CONF_PRODUCT_ENTITY_OVERRIDES, {}),
     )
+    function_block_light_targets = _valid_function_block_light_targets(
+        project,
+        entry.options.get(CONF_FUNCTION_BLOCK_LIGHT_TARGETS, {}),
+    )
     entry.runtime_data = IHCMapRuntimeData(
         controller,
         project,
@@ -529,6 +535,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         role_setting_ids,
         function_block_role_overrides,
         product_entity_overrides,
+        function_block_light_targets,
     )
 
     role_reload_pending = False
@@ -670,6 +677,39 @@ def _valid_role_overrides(
             and role in {"state", "pulse"}
         ):
             result[resource_id] = role
+    return result
+
+
+
+def _valid_function_block_light_targets(
+    project: IHCRunningProject, stored: object
+) -> dict[int, str]:
+    """Keep target light links for current function-block light outputs."""
+    if not isinstance(stored, dict):
+        return {}
+    valid_sources = {
+        resource.id
+        for location in project.locations
+        for element in location.elements
+        if element.kind == "function_block"
+        for resource in element.function_block_resources
+        if resource.direction == "outputs"
+        and resource.resource_type == "resource_light"
+    }
+    result: dict[int, str] = {}
+    for raw_id, target in stored.items():
+        try:
+            resource_id = int(raw_id)
+        except (TypeError, ValueError):
+            continue
+        if (
+            resource_id in valid_sources
+            and isinstance(target, str)
+            and target.startswith("light.")
+            and len(target.split(".")) == 2
+            and target.split(".", 1)[1]
+        ):
+            result[resource_id] = target
     return result
 
 
