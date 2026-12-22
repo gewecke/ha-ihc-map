@@ -15,6 +15,7 @@ from homeassistant.helpers import area_registry, selector
 
 from .const import (
     CONF_AREA_MAPPINGS,
+    CONF_FUNCTION_BLOCK_ROLE_OVERRIDES,
     CONF_PRODUCT_ENTITY_OVERRIDES,
     DOMAIN,
 )
@@ -282,6 +283,9 @@ class IHCMapOptionsFlow(config_entries.OptionsFlow):
                 data={
                     CONF_AREA_MAPPINGS: mappings,
                     CONF_PRODUCT_ENTITY_OVERRIDES: overrides,
+                    CONF_FUNCTION_BLOCK_ROLE_OVERRIDES: self.config_entry.options.get(
+                        CONF_FUNCTION_BLOCK_ROLE_OVERRIDES, {}
+                    ),
                 },
             )
 
