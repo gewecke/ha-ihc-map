@@ -76,13 +76,25 @@ async def async_setup_entry(
     async_add_entities(
         [
             IHCControllerProjectSensor(
-                runtime, controller_key, "project_name", "Project Name", runtime.project.name
+                runtime,
+                controller_key,
+                "project_name",
+                "Project Name",
+                runtime.project.name,
             ),
             IHCControllerProjectSensor(
-                runtime, controller_key, "project_id1", "Project ID1", runtime.project.id1
+                runtime,
+                controller_key,
+                "project_id1",
+                "Project ID1",
+                runtime.project.id1,
             ),
             IHCControllerProjectSensor(
-                runtime, controller_key, "project_id2", "Project ID2", runtime.project.id2
+                runtime,
+                controller_key,
+                "project_id2",
+                "Project ID2",
+                runtime.project.id2,
             ),
         ]
     )
