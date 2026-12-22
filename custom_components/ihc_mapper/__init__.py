@@ -38,6 +38,7 @@ from .controller import (
 from .fb_settings import read_function_block_settings
 from .coordinator import read_runtime_values
 from .visibility import hidden_function_block_entity_unique_ids
+from .traffic import IHCControllerTrafficProxy, IHCResourceTraffic
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -87,6 +88,7 @@ class IHCMapRuntimeData:
     settings_coordinator: DataUpdateCoordinator[
         dict[int, bool | int | float | str]
     ]
+    traffic_coordinator: DataUpdateCoordinator[dict[str, int]]
 
 
 async def async_setup(hass: HomeAssistant, config: dict) -> bool:
@@ -158,6 +160,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     except Exception as err:  # noqa: BLE001
         _LOGGER.exception("Unexpected error while connecting to the IHC controller")
         raise ConfigEntryNotReady("Unable to connect to the IHC controller") from err
+
+    traffic_stats = IHCResourceTraffic()
+    controller = IHCControllerTrafficProxy(controller, traffic_stats)
 
     title = project_entry_title(project, entry.data["host"])
     if entry.title != title:
@@ -413,7 +418,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             output_coordinator.async_set_updated_data(data)
 
         def output_changed(resource_id: int, value: object) -> None:
-            """Forward controller-thread notifications to Home Assistant."""
+            """Count and forward controller-thread notifications to Home Assistant."""
+            if _is_numeric_runtime_value(value):
+                traffic_stats.record("updates")
             hass.add_job(async_process_output_change, resource_id, value)
 
         for resource_id in output_ids:
@@ -424,6 +431,21 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                     "Unable to subscribe to IHC output resource %s", resource_id
                 )
 
+    async def async_update_traffic() -> dict[str, int]:
+        """Return local resource traffic counters without contacting the controller."""
+        return traffic_stats.snapshot()
+
+    traffic_coordinator = DataUpdateCoordinator(
+        hass,
+        _LOGGER,
+        name=f"{DOMAIN} resource traffic",
+        config_entry=entry,
+        update_method=async_update_traffic,
+        update_interval=timedelta(seconds=30),
+    )
+    entry.async_on_unload(traffic_coordinator.async_shutdown)
+    await traffic_coordinator.async_config_entry_first_refresh()
+
     entry.runtime_data = IHCMapRuntimeData(
         controller,
         project,
@@ -433,13 +455,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         output_coordinator,
         input_coordinator,
         settings_coordinator,
+        traffic_coordinator,
     )
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
     def input_changed(resource_id: int, value: object) -> None:
-        """Forward controller-thread button changes to Home Assistant."""
+        """Count and forward controller-thread input changes to Home Assistant."""
         if not _is_numeric_runtime_value(value):
             return
+        traffic_stats.record("updates")
         current_value = value
 
         async def async_process_input_change() -> None:
