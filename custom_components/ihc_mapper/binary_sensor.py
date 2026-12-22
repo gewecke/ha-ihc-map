@@ -279,6 +279,7 @@ class IHCWirelessBatteryBinarySensor(CoordinatorEntity, BinarySensorEntity):
     _attr_has_entity_name = True
     _attr_device_class = BinarySensorDeviceClass.BATTERY
     _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_entity_registry_visible_default = False
     _attr_icon = "mdi:battery"
     _attr_name = "Battery"
 
