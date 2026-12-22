@@ -16,7 +16,12 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from . import IHCMapRuntimeData
 from .const import BINARY_SENSOR_PRODUCT_IDS, DOMAIN
-from .controller import IHCElement, IHCFunctionBlockResource, IHCInput
+from .controller import (
+    IHCElement,
+    IHCFunctionBlockResource,
+    IHCInput,
+    IHCWirelessStatus,
+)
 from .visibility import function_block_resource_hidden_by_default
 
 
@@ -142,6 +147,13 @@ async def async_setup_entry(
         for input_resource, description in _binary_inputs(element)
     )
     async_add_entities(
+        IHCWirelessBatteryBinarySensor(runtime, element)
+        for location in runtime.project.locations
+        for element in location.elements
+        if element.kind == "product"
+        and element.wireless_serial_number is not None
+    )
+    async_add_entities(
         IHCFunctionBlockOutputBinarySensor(runtime, element.id, resource)
         for location in runtime.project.locations
         for element in location.elements
@@ -252,3 +264,73 @@ class IHCFunctionBlockOutputBinarySensor(CoordinatorEntity, BinarySensorEntity):
     def is_on(self) -> bool:
         """Return the latest output value."""
         return bool(self.coordinator.data.get(self._resource.id, False))
+
+
+
+class IHCWirelessBatteryBinarySensor(CoordinatorEntity, BinarySensorEntity):
+    """Report low battery status for a linked wireless product."""
+
+    _attr_has_entity_name = True
+    _attr_device_class = BinarySensorDeviceClass.BATTERY
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_icon = "mdi:battery"
+    _attr_name = "Battery"
+
+    def __init__(self, runtime: IHCMapRuntimeData, element: IHCElement) -> None:
+        """Initialize battery diagnostics for a linked wireless product."""
+        super().__init__(runtime.wireless_coordinator)
+        self._wireless_serial_number = element.wireless_serial_number
+        self._attr_unique_id = f"ihc_battery_{element.id}"
+        self._attr_device_info = DeviceInfo(
+            identifiers={(DOMAIN, f"ihc_product_{element.id}")}
+        )
+
+    @property
+    def suggested_object_id(self) -> str:
+        """Use the stable IHC product ID for the battery entity ID."""
+        return self._attr_unique_id
+
+    @property
+    def _wireless_status(self) -> IHCWirelessStatus | None:
+        """Return the controller reading for this product's wireless serial."""
+        if self._wireless_serial_number is None:
+            return None
+        return self.coordinator.data.get(self._wireless_serial_number)
+
+    @property
+    def available(self) -> bool:
+        """Only report battery state when the controller returned its code."""
+        status = self._wireless_status
+        return (
+            super().available
+            and status is not None
+            and status.battery_level is not None
+        )
+
+    @property
+    def is_on(self) -> bool | None:
+        """Return true for a low battery code; code 1 means OK in IHC."""
+        status = self._wireless_status
+        if status is None or status.battery_level is None:
+            return None
+        return status.battery_level != 1
+
+    @property
+    def extra_state_attributes(self) -> dict[str, int | str | None]:
+        """Expose the raw code and wireless serial for diagnostics."""
+        status = self._wireless_status
+        if self._wireless_serial_number is None:
+            return {}
+        battery_code = status.battery_level if status is not None else None
+        battery_status = (
+            "Not reported"
+            if battery_code is None
+            else "OK"
+            if battery_code == 1
+            else "Low"
+        )
+        return {
+            "wireless_serial": f"0x{self._wireless_serial_number:016X}",
+            "battery_code": battery_code,
+            "battery_status": battery_status,
+        }
