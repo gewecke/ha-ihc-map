@@ -35,3 +35,24 @@ def hidden_function_block_entity_unique_ids(
                 )
                 hidden.add(f"{prefix}{resource.id}")
     return hidden
+
+
+
+def function_block_resource_role(
+    resource: IHCFunctionBlockResource, metadata_roles: dict[int, str]
+) -> str:
+    """Return a valid HCS role, or retain Mapper's established inference."""
+    if resource.id in metadata_roles:
+        return metadata_roles[resource.id]
+    return "pulse" if resource.keypress_input else "state"
+
+
+def function_block_input_is_pulse(
+    resource: IHCFunctionBlockResource, metadata_roles: dict[int, str]
+) -> bool:
+    """Let valid HCS metadata override the input link-based pulse inference."""
+    return (
+        function_block_resource_role(resource, metadata_roles) == "pulse"
+        if resource.id in metadata_roles
+        else resource.keypress_input
+    )
