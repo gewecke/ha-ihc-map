@@ -139,6 +139,41 @@ def controller_url(host: str) -> str:
     return f"{parsed.scheme}://{parsed.netloc}"
 
 
+def read_controller_time_settings(controller: IHCController) -> dict[str, str]:
+    """Read the controller's configured UTC offset and automatic-DST setting."""
+    response = controller.client.connection.soap_action(
+        "/ws/TimeManagerService", "getSettings", ""
+    )
+    if response is False:
+        _LOGGER.warning("Unable to read IHC controller time settings")
+        return {}
+
+    fields = {
+        element.tag.rsplit("}", 1)[-1].split(":")[-1]: (element.text or "").strip()
+        for element in response.iter()
+    }
+    settings: dict[str, str] = {}
+    try:
+        offset_hours = float(fields["gmtOffsetInHours"])
+    except (KeyError, ValueError):
+        offset_hours = float("nan")
+    if -24 <= offset_hours <= 24:
+        offset_minutes = round(offset_hours * 60)
+        sign = "-" if offset_minutes < 0 else "+"
+        absolute_minutes = abs(offset_minutes)
+        settings["time_zone"] = (
+            f"UTC{sign}{absolute_minutes // 60:02d}:"
+            f"{absolute_minutes % 60:02d}"
+        )
+
+    dst_setting = fields.get("useDST", "").lower()
+    if dst_setting in {"true", "1"}:
+        settings["automatic_dst"] = "Enabled"
+    elif dst_setting in {"false", "0"}:
+        settings["automatic_dst"] = "Disabled"
+    return settings
+
+
 def project_entry_title(project: IHCRunningProject, url: str) -> str:
     """Build the config entry title from project identity and host name."""
     hostname = urlsplit(url).hostname or url
