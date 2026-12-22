@@ -352,10 +352,10 @@ class IHCMapOptionsFlow(config_entries.OptionsFlow):
         for element in self._elements:
             if not element.entity_type_preference_eligible:
                 continue
-            field = _location_field_label(
-                f"{element.name} [{element.id}] - Represent as",
-                used_product_labels,
-            )
+            field = f"{element.name} [{element.id}] - Represent as:"
+            if field in used_product_labels:
+                field = f"{element.name} [{element.id}] - Represent as ({element.id}):"
+            used_product_labels[field] = str(element.id)
             self._product_type_fields[field] = str(element.id)
             selected = current_overrides.get(str(element.id), "")
             if selected not in {"light", "switch"}:
