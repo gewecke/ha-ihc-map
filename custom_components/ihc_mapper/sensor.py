@@ -63,6 +63,13 @@ async def async_setup_entry(
         and element.wireless_serial_number is not None
     )
     async_add_entities(
+        IHCWirelessBatterySensor(runtime, element)
+        for location in runtime.project.locations
+        for element in location.elements
+        if element.kind == "product"
+        and element.wireless_serial_number is not None
+    )
+    async_add_entities(
         IHCControllerUptimeSensor(runtime, entry.unique_id or entry.entry_id)
     )
     async_add_entities(
@@ -155,6 +162,75 @@ class IHCWirelessSignalSensor(CoordinatorEntity, SensorEntity):
             "raw_signal_strength": raw_signal,
             "recommended_minimum": 10,
             "maximum": 48,
+        }
+
+
+class IHCWirelessBatterySensor(CoordinatorEntity, SensorEntity):
+    """Expose a synthetic percentage from IHC's normal/low battery status."""
+
+    _attr_has_entity_name = True
+    _attr_device_class = SensorDeviceClass.BATTERY
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_native_unit_of_measurement = PERCENTAGE
+    _attr_name = "Battery Level"
+
+    def __init__(self, runtime: IHCMapRuntimeData, element: IHCElement) -> None:
+        """Initialize a synthetic battery-level diagnostic for one product."""
+        super().__init__(runtime.wireless_coordinator)
+        self._wireless_serial_number = element.wireless_serial_number
+        self._attr_unique_id = f"ihc_battery_level_{element.id}"
+        self._attr_device_info = DeviceInfo(
+            identifiers={(DOMAIN, f"ihc_product_{element.id}")}
+        )
+
+    @property
+    def suggested_object_id(self) -> str:
+        """Use the stable IHC product ID for the battery entity ID."""
+        return self._attr_unique_id
+
+    @property
+    def _wireless_status(self) -> IHCWirelessStatus | None:
+        """Return the controller reading for this product's wireless serial."""
+        if self._wireless_serial_number is None:
+            return None
+        return (self.coordinator.data or {}).get(self._wireless_serial_number)
+
+    @property
+    def available(self) -> bool:
+        """Only report a synthetic percentage when battery status is known."""
+        status = self._wireless_status
+        return (
+            super().available
+            and status is not None
+            and status.battery_level is not None
+        )
+
+    @property
+    def native_value(self) -> int | None:
+        """Map IHC's normal/low status to the agreed synthetic percentages."""
+        status = self._wireless_status
+        if status is None or status.battery_level is None:
+            return None
+        return 100 if status.battery_level == 1 else 10
+
+    @property
+    def extra_state_attributes(self) -> dict[str, int | str | bool | None]:
+        """Expose the raw IHC status and identify the synthetic percentage."""
+        status = self._wireless_status
+        if self._wireless_serial_number is None:
+            return {}
+        battery_code = status.battery_level if status is not None else None
+        return {
+            "wireless_serial": self._wireless_serial_number,
+            "controller_battery_status_code": battery_code,
+            "controller_battery_status": (
+                None
+                if battery_code is None
+                else "normal"
+                if battery_code == 1
+                else "low"
+            ),
+            "battery_percentage_is_synthetic": True,
         }
 
 
