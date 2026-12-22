@@ -24,7 +24,10 @@ from .const import (
 )
 from .controller import IHCFunctionBlockResource, IHCFunctionBlockSetting, IHCOutput
 from .fb_settings import BOOLEAN_TYPES, write_function_block_setting
-from .visibility import function_block_resource_hidden_by_default
+from .visibility import (
+    function_block_input_is_pulse,
+    function_block_resource_hidden_by_default,
+)
 
 BOOLEAN_OUTPUT_TYPES = {
     "dataline_output",
@@ -73,7 +76,7 @@ async def async_setup_entry(
         for resource in element.function_block_resources
         if resource.direction == "inputs"
         and resource.resource_type in FUNCTION_BLOCK_BOOLEAN_TYPES
-        and not resource.keypress_input
+        and not function_block_input_is_pulse(resource, runtime.function_block_roles)
     )
     async_add_entities(
         IHCFunctionBlockSettingSwitch(runtime, element.id, setting)
