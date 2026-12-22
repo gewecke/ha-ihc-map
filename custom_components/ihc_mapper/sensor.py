@@ -24,12 +24,14 @@ from . import IHCMapRuntimeData
 from .const import DOMAIN, MEASUREMENT_PRODUCT_IDS
 from .controller import (
     IHCElement,
+    IHCFunctionBlockSetting,
     IHCFunctionBlockResource,
     IHCInput,
     IHCOutput,
     IHCRunningProject,
     IHCWirelessStatus,
 )
+from .fb_settings import DURATION_TYPES, setting_is_writable
 from .visibility import function_block_resource_hidden_by_default
 
 FUNCTION_BLOCK_NUMERIC_TYPES = {
@@ -147,6 +149,21 @@ async def async_setup_entry(
         for location in runtime.project.locations
         for element in location.elements
         if (links := _element_link_metadata(runtime.project, element))
+    )
+    async_add_entities(
+        IHCPrivateVariableSensor(runtime, element.id, resource)
+        for location in runtime.project.locations
+        for element in location.elements
+        if element.kind == "function_block"
+        for resource in element.function_block_private_variables
+    )
+    async_add_entities(
+        IHCReadOnlySettingSensor(runtime, element.id, setting)
+        for location in runtime.project.locations
+        for element in location.elements
+        if element.kind == "function_block"
+        for setting in element.function_block_settings
+        if not setting_is_writable(setting)
     )
 
 
@@ -423,6 +440,109 @@ def _element_link_metadata(
             }
         )
     return links
+
+
+class IHCPrivateVariableSensor(CoordinatorEntity, SensorEntity):
+    """Expose one private function-block variable as disabled diagnostics."""
+
+    _attr_has_entity_name = True
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_entity_registry_enabled_default = False
+    _attr_icon = "mdi:code-braces"
+
+    def __init__(
+        self,
+        runtime: IHCMapRuntimeData,
+        element_id: int,
+        resource: IHCFunctionBlockResource,
+    ) -> None:
+        """Initialize a disabled-by-default diagnostic for an internal variable."""
+        super().__init__(runtime.input_coordinator)
+        self._resource = resource
+        self._attr_unique_id = f"ihc_private_{resource.id}"
+        self._attr_name = resource.name
+        if resource.resource_type in DURATION_TYPES:
+            self._attr_device_class = SensorDeviceClass.DURATION
+            self._attr_state_class = SensorStateClass.MEASUREMENT
+            self._attr_native_unit_of_measurement = "s"
+            self._attr_icon = "mdi:timer-outline"
+        self._attr_extra_state_attributes = {
+            "ihc_resource_id": resource.id,
+            "ihc_datatype": resource.resource_type,
+        }
+        self._attr_device_info = DeviceInfo(
+            identifiers={(DOMAIN, f"ihc_functionblock_{element_id}")}
+        )
+
+    @property
+    def suggested_object_id(self) -> str:
+        """Use the stable resource ID for the private variable entity ID."""
+        return self._attr_unique_id
+
+    @property
+    def available(self) -> bool:
+        """Report availability after a value has been read from the controller."""
+        return super().available and self._resource.id in (self.coordinator.data or {})
+
+    @property
+    def native_value(self) -> str | int | float | None:
+        """Return the controller value in a Home Assistant sensor-safe form."""
+        value = (self.coordinator.data or {}).get(self._resource.id)
+        if isinstance(value, bool):
+            return "On" if value else "Off"
+        if isinstance(value, (int, float, str)):
+            if self._resource.resource_type in DURATION_TYPES and isinstance(value, int):
+                return value / 1000
+            return value
+        if hasattr(value, "isoformat"):
+            return value.isoformat()
+        return None
+
+
+class IHCReadOnlySettingSensor(CoordinatorEntity, SensorEntity):
+    """Expose an unsupported or read-only function-block setting."""
+
+    _attr_has_entity_name = True
+    _attr_entity_category = EntityCategory.CONFIG
+    _attr_icon = "mdi:eye-lock-outline"
+
+    def __init__(
+        self,
+        runtime: IHCMapRuntimeData,
+        element_id: int,
+        setting: IHCFunctionBlockSetting,
+    ) -> None:
+        """Initialize a read-only setting entity."""
+        super().__init__(runtime.settings_coordinator)
+        self._setting = setting
+        self._attr_unique_id = f"ihc_setting_{setting.id}"
+        self._attr_name = setting.name
+        self._attr_extra_state_attributes = {
+            "ihc_resource_id": setting.id,
+            "ihc_datatype": setting.resource_type,
+            "access": setting.access,
+        }
+        self._attr_device_info = DeviceInfo(
+            identifiers={(DOMAIN, f"ihc_functionblock_{element_id}")}
+        )
+
+    @property
+    def suggested_object_id(self) -> str:
+        """Use the stable resource ID for the setting entity ID."""
+        return f"ihc_setting_{self._setting.id}"
+
+    @property
+    def available(self) -> bool:
+        """Report availability when a setting value has been returned."""
+        return super().available and self._setting.id in self.coordinator.data
+
+    @property
+    def native_value(self) -> str | int | float | None:
+        """Return the current read-only value."""
+        value = self.coordinator.data.get(self._setting.id)
+        if isinstance(value, bool):
+            return "On" if value else "Off"
+        return value if isinstance(value, (str, int, float)) else None
 
 
 class IHCLinkMetadataSensor(SensorEntity):
