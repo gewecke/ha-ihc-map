@@ -612,6 +612,10 @@ def read_wireless_statuses(
     response = controller.client.connection.soap_action(
         "/ws/AirlinkManagementService", "getDetectedDeviceList", ""
     )
+    if response is False and controller.re_authenticate():
+        response = controller.client.connection.soap_action(
+            "/ws/AirlinkManagementService", "getDetectedDeviceList", ""
+        )
     if response is False:
         raise RuntimeError("The controller returned no wireless device list")
 
