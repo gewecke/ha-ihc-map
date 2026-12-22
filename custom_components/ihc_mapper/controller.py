@@ -65,6 +65,15 @@ class IHCFunctionBlockResource:
 
 
 @dataclass(frozen=True, slots=True)
+class IHCWirelessStatus:
+    """Controller-reported battery and signal readings for one wireless device."""
+
+    serial_number: int
+    battery_level: int | None
+    signal_strength: int | None
+
+
+@dataclass(frozen=True, slots=True)
 class IHCElement:
     """A product or function block declared in one IHC location."""
 
@@ -76,6 +85,7 @@ class IHCElement:
     outputs: tuple[IHCOutput, ...] = ()
     inputs: tuple[IHCInput, ...] = ()
     function_block_resources: tuple[IHCFunctionBlockResource, ...] = ()
+    wireless_serial_number: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -545,6 +555,11 @@ def _parse_location(
                     outputs=outputs,
                     inputs=inputs,
                     function_block_resources=function_block_resources,
+                    wireless_serial_number=(
+                        _wireless_serial_number(node.attrib.get("serialnumber"))
+                        if kind == "product" and node.tag == "product_airlink"
+                        else None
+                    ),
                 )
             )
 
@@ -554,6 +569,25 @@ def _parse_location(
         name=group.attrib.get("name", "").strip() or f"Location {location_id}",
         elements=tuple(elements),
     )
+
+
+def _wireless_serial_number(raw_id: str | None) -> int | None:
+    """Parse a project wireless serial number as an unsigned 64-bit value."""
+    if not raw_id:
+        return None
+    value = raw_id.strip().lower()
+    try:
+        if value.startswith("_0x"):
+            serial_number = int(value[3:], 16)
+        elif value.startswith("0x"):
+            serial_number = int(value[2:], 16)
+        else:
+            serial_number = int(value, 10)
+    except ValueError:
+        return None
+    if serial_number < 0:
+        serial_number &= 0xFFFFFFFFFFFFFFFF
+    return serial_number if 0 < serial_number <= 0xFFFFFFFFFFFFFFFF else None
 
 
 def _resource_id(raw_id: str) -> int | None:
@@ -569,6 +603,54 @@ def _resource_id(raw_id: str) -> int | None:
     except ValueError:
         return None
     return parsed if 0 <= parsed <= 0xFFFFFFFF else None
+
+
+def read_wireless_statuses(
+    controller: IHCController,
+) -> dict[int, IHCWirelessStatus]:
+    """Read the controller's cached wireless device list."""
+    response = controller.client.connection.soap_action(
+        "/ws/AirlinkManagementService", "getDetectedDeviceList", ""
+    )
+    if response is False:
+        raise RuntimeError("The controller returned no wireless device list")
+
+    device_lists = [
+        element
+        for element in response.iter()
+        if element.tag.rsplit("}", 1)[-1].split(":")[-1]
+        == "getDetectedDeviceList1"
+    ]
+    if not device_lists:
+        raise RuntimeError("The controller returned no wireless device list")
+
+    statuses: dict[int, IHCWirelessStatus] = {}
+    for device_list in device_lists:
+        for item in device_list:
+            if item.tag.rsplit("}", 1)[-1].split(":")[-1] != "arrayItem":
+                continue
+            fields = {
+                child.tag.rsplit("}", 1)[-1].split(":")[-1]:
+                    (child.text or "").strip()
+                for child in item
+            }
+            serial_number = _wireless_serial_number(fields.get("serialNumber"))
+            if serial_number is None:
+                continue
+            try:
+                battery_level = int(fields["batteryLevel"])
+            except (KeyError, ValueError):
+                battery_level = None
+            try:
+                signal_strength = int(fields["signalStrength"])
+            except (KeyError, ValueError):
+                signal_strength = None
+            statuses[serial_number] = IHCWirelessStatus(
+                serial_number=serial_number,
+                battery_level=battery_level,
+                signal_strength=signal_strength,
+            )
+    return statuses
 
 
 def connect_and_fetch_project(
