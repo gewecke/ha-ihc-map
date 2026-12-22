@@ -60,12 +60,12 @@ async def async_setup_entry(
         for location in runtime.project.locations
         for element in location.elements
         if element.kind == "product"
-        and not runtime.product_is_light(element)
         and (element.product_identifier or "").lower() not in SIREN_PRODUCT_IDS
         and (element.product_identifier or "").lower() not in VALVE_PRODUCT_IDS
         and (element.product_identifier or "").lower() not in FAN_PRODUCT_IDS
         for output in element.outputs
         if output.resource_type in BOOLEAN_OUTPUT_TYPES
+        and not runtime.product_output_is_light(element, output)
     )
     async_add_entities(
         IHCFunctionBlockInputSwitch(runtime, element.id, resource)
