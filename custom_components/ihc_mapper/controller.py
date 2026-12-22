@@ -13,7 +13,6 @@ from requests.adapters import HTTPAdapter
 
 from .const import (
     BUTTON_PRODUCT_IDS,
-    LIGHT_PRODUCT_IDS as NATIVE_LIGHT_PRODUCT_IDS,
     PRODUCT_ENTITY_PREFERENCE_IDS,
 )
 from .product_catalog import product_model
@@ -701,7 +700,6 @@ def _parse_location(
                 kind == "product"
                 and product_identifier is not None
                 and product_identifier.lower() in PRODUCT_ENTITY_PREFERENCE_IDS
-                and product_identifier.lower() not in NATIVE_LIGHT_PRODUCT_IDS
                 and any(
                     output.resource_type in {"dataline_output", "airlink_relay"}
                     for output in outputs
