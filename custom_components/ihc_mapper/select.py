@@ -1,20 +1,23 @@
-"""Function-block enum and weekday configuration entities."""
+"""Function-block settings and light-following configuration entities."""
 
 from __future__ import annotations
 
+from homeassistant.components.light import ATTR_BRIGHTNESS, ATTR_ENTITY_ID, ColorMode
 from homeassistant.components.select import SelectEntity
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import EntityCategory
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from . import IHCMapRuntimeData
-from .const import DOMAIN
+from .const import CONF_FUNCTION_BLOCK_LIGHT_TARGETS, DOMAIN
 from .controller import IHCFunctionBlockSetting
 from .fb_settings import write_function_block_setting
+from .light import ihc_level_to_brightness
 
 SELECT_TYPES = {"resource_enum", "resource_weekday"}
 WEEKDAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
@@ -35,6 +38,15 @@ async def async_setup_entry(
         for setting in element.function_block_settings
         if setting.resource_type in SELECT_TYPES
         and (setting.resource_type != "resource_enum" or setting.enum_choices)
+    )
+    async_add_entities(
+        IHCFunctionBlockSlaveLightSelect(runtime, entry, element.id, resource)
+        for location in runtime.project.locations
+        for element in location.elements
+        if element.kind == "function_block"
+        for resource in element.function_block_resources
+        if resource.direction == "outputs"
+        and resource.resource_type == "resource_light"
     )
 
 
@@ -124,3 +136,203 @@ class IHCFunctionBlockSettingSelect(CoordinatorEntity, SelectEntity):
                 f"Unable to set IHC function-block setting {self._setting.id}"
             )
         await self.coordinator.async_request_refresh()
+
+
+
+class IHCFunctionBlockSlaveLightSelect(CoordinatorEntity, SelectEntity):
+    """Choose one HA brightness light to follow an IHC light-level output."""
+
+    _attr_has_entity_name = True
+    _attr_entity_category = EntityCategory.CONFIG
+    _attr_icon = "mdi:lightbulb-arrow-right"
+
+    def __init__(
+        self,
+        runtime: IHCMapRuntimeData,
+        entry: ConfigEntry,
+        element_id: int,
+        resource: object,
+    ) -> None:
+        """Create a device-scoped target selector for one FB light output."""
+        super().__init__(runtime.output_coordinator)
+        self._runtime = runtime
+        self._entry = entry
+        self._resource = resource
+        self._attr_unique_id = f"ihc_output_light_slave_{resource.id}"
+        self._attr_name = f"Slave light for {resource.name}"
+        self._attr_device_info = DeviceInfo(
+            identifiers={(DOMAIN, f"ihc_functionblock_{element_id}")}
+        )
+        self._last_source_level: int | None = None
+
+    @property
+    def suggested_object_id(self) -> str:
+        """Keep the selector tied to the stable FB resource ID."""
+        return self._attr_unique_id
+
+    def _target_labels(self) -> dict[str, str]:
+        """Return selectable brightness lights as label to entity ID."""
+        states = [
+            state
+            for state in self.hass.states.async_all("light")
+            if _supports_brightness(state.attributes.get("supported_color_modes"))
+        ]
+        registry = er.async_get(self.hass)
+        function_block_light_ids = {
+            f"ihc_output_{resource.id}"
+            for location in self._runtime.project.locations
+            for element in location.elements
+            if element.kind == "function_block"
+            for resource in element.function_block_resources
+            if resource.direction == "outputs"
+            and resource.resource_type == "resource_light"
+        }
+        candidates: list[tuple[str, str]] = []
+        for state in states:
+            registry_entry = registry.async_get(state.entity_id)
+            if (
+                registry_entry is not None
+                and registry_entry.platform == DOMAIN
+                and registry_entry.unique_id in function_block_light_ids
+            ):
+                continue
+            candidates.append((state.name or state.entity_id, state.entity_id))
+
+        counts: dict[str, int] = {}
+        for label, _ in candidates:
+            counts[label] = counts.get(label, 0) + 1
+
+        labels = {
+            (
+                f"{label} ({entity_id})"
+                if counts[label] > 1
+                else label
+            ): entity_id
+            for label, entity_id in sorted(candidates, key=lambda item: item[0].casefold())
+        }
+        selected = self._runtime.function_block_light_targets.get(self._resource.id)
+        if selected is not None and selected not in labels.values():
+            labels[f"Unavailable light ({selected})"] = selected
+        return labels
+
+    @property
+    def options(self) -> list[str]:
+        """List None plus currently available brightness-capable HA lights."""
+        return ["No slave light", *self._target_labels()]
+
+    @property
+    def current_option(self) -> str:
+        """Return the chosen light's label, or the unlinked option."""
+        target = self._runtime.function_block_light_targets.get(self._resource.id)
+        if target is None:
+            return "No slave light"
+        return next(
+            (
+                label
+                for label, entity_id in self._target_labels().items()
+                if entity_id == target
+            ),
+            "No slave light",
+        )
+
+    async def async_added_to_hass(self) -> None:
+        """Start following the source's current value when a mapping exists."""
+        await super().async_added_to_hass()
+        level = _source_level(self.coordinator.data.get(self._resource.id))
+        self._last_source_level = level
+        if level is not None:
+            target = self._runtime.function_block_light_targets.get(self._resource.id)
+            if target is not None:
+                self.hass.async_create_task(self._async_sync_target(target, level))
+
+    @callback
+    def _handle_coordinator_update(self) -> None:
+        """Follow changes to this FB output without reacting to other outputs."""
+        super()._handle_coordinator_update()
+        level = _source_level(self.coordinator.data.get(self._resource.id))
+        if level is None or level == self._last_source_level:
+            return
+        self._last_source_level = level
+        target = self._runtime.function_block_light_targets.get(self._resource.id)
+        if target is not None:
+            self.hass.async_create_task(self._async_sync_target(target, level))
+
+    async def async_select_option(self, option: str) -> None:
+        """Save the selected target and immediately apply the current FB level."""
+        if option == "No slave light":
+            target = None
+        else:
+            target = self._target_labels().get(option)
+            if target is None:
+                raise HomeAssistantError("Unknown HA slave light")
+
+        mappings = dict(self._runtime.function_block_light_targets)
+        if target is None:
+            mappings.pop(self._resource.id, None)
+        else:
+            mappings[self._resource.id] = target
+        self._runtime.function_block_light_targets = mappings
+
+        self.hass.config_entries.async_update_entry(
+            self._entry,
+            options={
+                **self._entry.options,
+                CONF_FUNCTION_BLOCK_LIGHT_TARGETS: {
+                    str(resource_id): entity_id
+                    for resource_id, entity_id in mappings.items()
+                },
+            },
+        )
+        self.async_write_ha_state()
+
+        level = _source_level(self.coordinator.data.get(self._resource.id))
+        self._last_source_level = level
+        if target is not None and level is not None:
+            await self._async_sync_target(target, level)
+
+    async def _async_sync_target(self, target: str, level: int) -> None:
+        """Mirror this FB level to the selected HA light."""
+        state = self.hass.states.get(target)
+        if state is None or state.state in {"unknown", "unavailable"}:
+            return
+
+        if level == 0:
+            if state.state == "off":
+                return
+            await self.hass.services.async_call(
+                "light",
+                "turn_off",
+                {ATTR_ENTITY_ID: target},
+                blocking=False,
+            )
+            return
+
+        brightness = ihc_level_to_brightness(level)
+        if (
+            state.state == "on"
+            and state.attributes.get(ATTR_BRIGHTNESS) == brightness
+        ):
+            return
+        await self.hass.services.async_call(
+            "light",
+            "turn_on",
+            {ATTR_ENTITY_ID: target, ATTR_BRIGHTNESS: brightness},
+            blocking=False,
+        )
+
+
+def _supports_brightness(color_modes: object) -> bool:
+    """Check that a HA light supports a mode with brightness."""
+    if not isinstance(color_modes, (list, set, tuple, frozenset)):
+        return False
+    return any(
+        mode not in {ColorMode.ONOFF, ColorMode.UNKNOWN}
+        for mode in color_modes
+    )
+
+
+def _source_level(value: object) -> int | None:
+    """Normalize a numeric IHC light-level output to its native 0–100 scale."""
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return max(0, min(100, round(value)))
+    return None
