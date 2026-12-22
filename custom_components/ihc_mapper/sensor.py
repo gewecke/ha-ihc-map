@@ -104,7 +104,7 @@ class IHCWirelessSignalSensor(CoordinatorEntity, SensorEntity):
     _attr_entity_category = EntityCategory.DIAGNOSTIC
     _attr_entity_registry_enabled_default = False
     _attr_icon = "mdi:signal"
-    _attr_name = "Wireless Signal Strength"
+    _attr_name = "RSSI"
 
     def __init__(self, runtime: IHCMapRuntimeData, element: IHCElement) -> None:
         """Initialize a disabled-by-default signal diagnostic."""
