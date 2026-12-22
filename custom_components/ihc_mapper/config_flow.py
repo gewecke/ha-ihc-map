@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import unicodedata
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -28,8 +29,14 @@ _LOGGER = logging.getLogger(__name__)
 
 
 def _normalized_area_name(name: str) -> str:
-    """Lowercase a name and remove every character that is not a letter."""
-    return "".join(character.lower() for character in name if character.isalpha())
+    """Casefold names, remove accents, and discard non-letter characters."""
+    decomposed_name = unicodedata.normalize("NFKD", name.casefold())
+    return "".join(
+        character
+        for character in decomposed_name
+        if not unicodedata.category(character).startswith("M")
+        and character.isalpha()
+    )
 
 
 def _matching_area_id(location_name: str, areas: list[Any]) -> str:
