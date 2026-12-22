@@ -185,21 +185,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     controller_serial = controller_info.get("serial_number")
     controller_ip = urlsplit(url).hostname or url
-    project_ids = [
-        f"ID1 {project.id1}" if project.id1 else None,
-        f"ID2 {project.id2}" if project.id2 else None,
-    ]
-    project_model_id = " / ".join(
-        project_id for project_id in project_ids if project_id
-    ) or None
-
     device_registry = dr.async_get(hass)
     controller_device = device_registry.async_get_or_create(
         config_entry_id=entry.entry_id,
         identifiers={(DOMAIN, f"controller_{entry.unique_id or entry.entry_id}")},
         manufacturer=controller_info.get("brand") or "IHC",
-        model=project.name or "IHC Controller",
-        model_id=project_model_id,
+        model="IHC Controller",
         name=(
             f"IHC Controller: {controller_serial or 'Unknown'} "
             f"@{controller_ip}"
