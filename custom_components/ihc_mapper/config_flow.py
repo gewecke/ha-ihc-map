@@ -27,6 +27,12 @@ from .controller import (
 _LOGGER = logging.getLogger(__name__)
 
 
+def _matching_area_id(location_name: str, areas: list[Any]) -> str:
+    """Return the ID of the sole area whose name exactly matches a location."""
+    matching_area_ids = [area.id for area in areas if area.name == location_name]
+    return matching_area_ids[0] if len(matching_area_ids) == 1 else ""
+
+
 def _location_field_label(name: str, used_fields: dict[str, str]) -> str:
     """Return a readable unique label for a location mapping selector."""
     label = f"{name} - Map to:"
@@ -198,7 +204,8 @@ class IHCMapConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         for location in locations:
             field = _location_field_label(location.name, self._location_fields)
             self._location_fields[field] = location.id
-            fields[vol.Optional(field, default="")] = vol.In(choices)
+            default_area = _matching_area_id(location.name, areas)
+            fields[vol.Optional(field, default=default_area)] = vol.In(choices)
 
         return self.async_show_form(
             step_id="map_locations",
