@@ -8,6 +8,20 @@ CONF_AREA_MAPPINGS: Final = "area_mappings"
 OUTLET_PRODUCT_IDS: Final = frozenset(
     {"_0x2201", "_0x4201", "_0x4203", "_0x4204", "_0x4205"}
 )
+PRODUCT_ENTITY_PREFERENCE_IDS: Final = frozenset(
+    {
+        "_0x2201",
+        "_0x4201",
+        "_0x4203",
+        "_0x4204",
+        "_0x4205",
+        "_0x4404",
+        "_0x4407",
+        "_0x2702",
+        "_0x2703",
+        "_0x2707",
+    }
+)
 LIGHT_PRODUCT_IDS: Final = frozenset(
     {
         "_0x21000007",
