@@ -136,10 +136,15 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
             if hidden_unique_ids is None:
                 continue
 
+            is_wireless_battery_status = (
+                entity.unique_id.startswith("ihc_battery_")
+                and entity.unique_id.removeprefix("ihc_battery_").isdecimal()
+            )
             hidden_by = (
                 er.RegistryEntryHider.INTEGRATION
                 if entity.domain == Platform.EVENT
                 or entity.unique_id in hidden_unique_ids
+                or is_wireless_battery_status
                 else None
             )
             if entity.hidden_by == hidden_by:
