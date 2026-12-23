@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import timedelta
 from math import isfinite
 from urllib.parse import urlsplit
@@ -46,7 +46,11 @@ from .visibility import (
     hidden_function_block_entity_unique_ids,
 )
 from .traffic import IHCControllerTrafficProxy, IHCResourceTraffic
-from .metadata import referenced_role_settings, resolve_project_roles
+from .metadata import (
+    has_hcs_metadata,
+    referenced_role_settings,
+    resolve_project_roles,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -102,6 +106,19 @@ class IHCMapRuntimeData:
     function_block_role_overrides: dict[int, str]
     product_entity_overrides: dict[int, str]
     function_block_light_targets: dict[int, str]
+    hcs_metadata_detected: bool = False
+    hcs_product_preferences_applied: bool = False
+    hcs_function_block_roles: dict[int, str] = field(default_factory=dict)
+
+    @property
+    def hcs_metadata_status(self) -> str:
+        """Summarize whether detected HCS metadata currently affects Mapper."""
+        if self.hcs_product_preferences_applied or any(
+            resource_id not in self.function_block_role_overrides
+            for resource_id in self.hcs_function_block_roles
+        ):
+            return "Applied"
+        return "Detected" if self.hcs_metadata_detected else "Not present"
 
     def product_output_is_light(self, element, output) -> bool:
         """Resolve one output's HA domain without changing native dimmers."""
@@ -507,11 +524,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         project,
         entry.options.get(CONF_FUNCTION_BLOCK_ROLE_OVERRIDES, {}),
     )
-    function_block_roles = resolve_project_roles(
+    hcs_function_block_roles = resolve_project_roles(
         project.metadata_xml,
         project.function_block_xml,
         settings_coordinator.data or {},
     )
+    function_block_roles = dict(hcs_function_block_roles)
     function_block_roles.update(function_block_role_overrides)
     product_entity_overrides = _valid_product_entity_overrides(
         project,
@@ -536,6 +554,18 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         function_block_role_overrides,
         product_entity_overrides,
         function_block_light_targets,
+        hcs_metadata_detected=(
+            project.metadata_xml is not None
+            and has_hcs_metadata(project.metadata_xml)
+        ),
+        hcs_product_preferences_applied=any(
+            element.entity_type_preference_eligible
+            and element.preferred_entity_type in {"light", "switch"}
+            and element.id not in product_entity_overrides
+            for location in project.locations
+            for element in location.elements
+        ),
+        hcs_function_block_roles=hcs_function_block_roles,
     )
 
     role_reload_pending = False
@@ -545,12 +575,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         nonlocal role_reload_pending
         if role_reload_pending:
             return
-        current = resolve_project_roles(
+        current_hcs_roles = resolve_project_roles(
             project.metadata_xml,
             project.function_block_xml,
             settings_coordinator.data or {},
         )
+        current = dict(current_hcs_roles)
         current.update(entry.runtime_data.function_block_role_overrides)
+        entry.runtime_data.hcs_function_block_roles = current_hcs_roles
         if current == entry.runtime_data.function_block_roles:
             return
         entry.runtime_data.function_block_roles = current
