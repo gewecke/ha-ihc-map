@@ -194,7 +194,7 @@ class IHCProductDimmingLight(CoordinatorEntity, LightEntity, RestoreEntity):
             raise HomeAssistantError(
                 f"Unable to turn off IHC light level {self._output.id}"
             )
-        publish_runtime_value(self.coordinator, self._resource.id, 0)
+        publish_runtime_value(self.coordinator, self._output.id, 0)
 
 
 class IHCFunctionBlockDimmingLight(CoordinatorEntity, LightEntity, RestoreEntity):
@@ -293,7 +293,7 @@ class IHCFunctionBlockDimmingLight(CoordinatorEntity, LightEntity, RestoreEntity
             raise HomeAssistantError(
                 f"Unable to set IHC function-block light level {self._resource.id}"
             )
-        publish_runtime_value(self.coordinator, self._output.id, value)
+        publish_runtime_value(self.coordinator, self._resource.id, value)
 
     async def async_turn_off(self, **kwargs: Any) -> None:
         """Set the light level to zero while retaining its current brightness."""
