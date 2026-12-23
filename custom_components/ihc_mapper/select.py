@@ -10,7 +10,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import ATTR_ENTITY_ID, EntityCategory
 from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
-from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers import area_registry, entity_registry as er
 from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.event import async_track_state_change_event
@@ -177,7 +177,7 @@ class IHCFunctionBlockSlaveLightSelect(CoordinatorEntity, SelectEntity):
     def _target_labels(self) -> dict[str, str]:
         """Return brightness-capable HA light groups as label to entity ID."""
         registry = er.async_get(self.hass)
-        area_registry = self.hass.data.get("area_registry")
+        areas = area_registry.async_get(self.hass)
         candidates: list[tuple[str, str]] = []
         for state in self.hass.states.async_all("light"):
             if not _supports_brightness(
@@ -189,8 +189,8 @@ class IHCFunctionBlockSlaveLightSelect(CoordinatorEntity, SelectEntity):
                 continue
 
             label = state.name or state.entity_id
-            if registry_entry.area_id is not None and area_registry is not None:
-                area = area_registry.async_get_area(registry_entry.area_id)
+            if registry_entry.area_id is not None  :
+                area = areas.async_get_area(registry_entry.area_id)
                 if area is not None:
                     label = f"{label} — {area.name}"
             candidates.append((label, state.entity_id))
