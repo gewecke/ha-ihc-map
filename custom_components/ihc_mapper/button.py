@@ -56,7 +56,7 @@ class IHCKeypressButton(ButtonEntity):
     """Send a short Boolean pulse to a product or function-block input."""
 
     _attr_has_entity_name = True
-    _attr_entity_registry_visible_default = True
+    _attr_entity_registry_visible_default = False
 
     def __init__(
         self,
