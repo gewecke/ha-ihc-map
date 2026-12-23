@@ -518,7 +518,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         entry.options.get(CONF_PRODUCT_ENTITY_OVERRIDES, {}),
     )
     function_block_light_targets = _valid_function_block_light_targets(
-        hass,
         project,
         entry.options.get(CONF_FUNCTION_BLOCK_LIGHT_TARGETS, {}),
     )
@@ -683,9 +682,9 @@ def _valid_role_overrides(
 
 
 def _valid_function_block_light_targets(
-    hass: HomeAssistant, project: IHCRunningProject, stored: object
+    project: IHCRunningProject, stored: object
 ) -> dict[int, str]:
-    """Keep light-group links for current function-block light outputs."""
+    """Keep light links for current function-block light outputs."""
     if not isinstance(stored, dict):
         return {}
     valid_sources = {
@@ -709,8 +708,6 @@ def _valid_function_block_light_targets(
             and target.startswith("light.")
             and len(target.split(".")) == 2
             and target.split(".", 1)[1]
-            and (target_entry := er.async_get(hass).async_get(target)) is not None
-            and target_entry.platform == "group"
         ):
             result[resource_id] = target
     return result
