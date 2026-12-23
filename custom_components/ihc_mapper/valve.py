@@ -13,6 +13,7 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from . import IHCMapRuntimeData
 from .const import DOMAIN, VALVE_PRODUCT_IDS
 from .controller import IHCOutput
+from .coordinator import publish_runtime_value
 
 NORMALLY_CLOSED_PRODUCT_ID = "_0x2205"
 
@@ -96,7 +97,7 @@ class IHCProductValve(CoordinatorEntity, ValveEntity):
             raise HomeAssistantError(
                 f"Unable to open IHC valve {self._output.id}"
             )
-        await self.coordinator.async_request_refresh()
+        publish_runtime_value(self.coordinator, self._output.id, value)
 
     async def async_close_valve(self) -> None:
         """Close the valve."""
@@ -108,4 +109,4 @@ class IHCProductValve(CoordinatorEntity, ValveEntity):
             raise HomeAssistantError(
                 f"Unable to close IHC valve {self._output.id}"
             )
-        await self.coordinator.async_request_refresh()
+        publish_runtime_value(self.coordinator, self._output.id, value)
