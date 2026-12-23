@@ -89,8 +89,19 @@ precedence over HCS metadata.
 
 IHC Mapper can use analysis metadata provided by [House Control Studio
 (HCS)](https://gewecke.studio/hcs) when that metadata is present in the
-controller's running project. It helps Mapper interpret IHC resources whose
-purpose cannot be determined from the raw datatype alone.
+controller's running project. When HCS has updated the controller, the
+controller provides this metadata automatically to IHC Mapper. It helps Mapper
+interpret IHC resources whose purpose cannot be determined from the raw
+datatype alone.
+
+To have HCS analyse the project and update the controller's metadata:
+
+1. Go **Online** in HCS to load the controller's current project.
+2. **Save** it to the Library. HCS adds the analysis metadata automatically.
+   Leave **Create new project** unchecked.
+3. Open **Explorer → Upload** and upload the loaded project.
+4. Wait for the controller to restart, then let **IHC Mapper reload the
+   project**.
 
 HCS metadata can specify:
 
