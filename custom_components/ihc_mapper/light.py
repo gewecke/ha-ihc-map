@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
+import logging
 from typing import Any
 
 from homeassistant.components.light import ColorMode, LightEntity
@@ -19,6 +20,19 @@ from .const import DOMAIN
 from .controller import IHCFunctionBlockResource, IHCOutput
 from .coordinator import publish_runtime_value
 from .visibility import function_block_resource_hidden_by_default
+
+
+_LOGGER = logging.getLogger(__name__)
+
+
+def _log_light_command(entity_id: str, action: str, resource_id: int) -> None:
+    """Log when Home Assistant delivers a light command to the integration."""
+    _LOGGER.debug(
+        "HA light command received: %s for %s (IHC resource %s)",
+        action,
+        entity_id,
+        resource_id,
+    )
 
 
 def ihc_level_to_brightness(level: int | float) -> int:
@@ -201,6 +215,8 @@ class IHCProductDimmingLight(CoordinatorEntity, LightEntity, RestoreEntity):
 
     async def async_turn_on(self, **kwargs: Any) -> None:
         """Set requested brightness or restore the last non-zero brightness."""
+        _log_light_command(self.entity_id, "turn_on", self._resource.id)
+        _log_light_command(self.entity_id, "turn_on", self._output.id)
         requested_brightness = kwargs.get("brightness")
         if requested_brightness is not None:
             value = _brightness_to_ihc_level(requested_brightness)
@@ -227,6 +243,7 @@ class IHCProductDimmingLight(CoordinatorEntity, LightEntity, RestoreEntity):
 
     async def async_turn_off(self, **kwargs: Any) -> None:
         """Set the output to zero while retaining its current brightness."""
+        _log_light_command(self.entity_id, "turn_off", self._output.id)
         current_level = _current_ihc_level(self.coordinator.data, self._output.id)
         if current_level is not None and current_level > 0:
             self._last_non_zero_brightness = ihc_level_to_brightness(current_level)
@@ -343,6 +360,7 @@ class IHCFunctionBlockDimmingLight(CoordinatorEntity, LightEntity, RestoreEntity
 
     async def async_turn_off(self, **kwargs: Any) -> None:
         """Set the light level to zero while retaining its current brightness."""
+        _log_light_command(self.entity_id, "turn_off", self._resource.id)
         current_level = _current_ihc_level(self.coordinator.data, self._resource.id)
         if current_level is not None and current_level > 0:
             self._last_non_zero_brightness = ihc_level_to_brightness(current_level)
@@ -409,10 +427,12 @@ class IHCFunctionBlockBinaryLight(CoordinatorEntity, LightEntity):
 
     async def async_turn_on(self, **kwargs: Any) -> None:
         """Set the output to true."""
+        _log_light_command(self.entity_id, "turn_on", self._resource.id)
         await self._set_value(True)
 
     async def async_turn_off(self, **kwargs: Any) -> None:
         """Set the output to false."""
+        _log_light_command(self.entity_id, "turn_off", self._resource.id)
         await self._set_value(False)
 
     async def _set_value(self, value: bool) -> None:
@@ -471,6 +491,7 @@ class IHCProductBinaryLight(CoordinatorEntity, LightEntity):
 
     async def async_turn_on(self, **kwargs: Any) -> None:
         """Turn on the light output."""
+        _log_light_command(self.entity_id, "turn_on", self._output.id)
         success = await self._runtime.async_controller_write(
             self._runtime.controller.set_runtime_value_bool, self._output.id, True
         )
@@ -482,6 +503,7 @@ class IHCProductBinaryLight(CoordinatorEntity, LightEntity):
 
     async def async_turn_off(self, **kwargs: Any) -> None:
         """Turn off the light output."""
+        _log_light_command(self.entity_id, "turn_off", self._output.id)
         success = await self._runtime.async_controller_write(
             self._runtime.controller.set_runtime_value_bool, self._output.id, False
         )
