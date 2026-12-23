@@ -29,6 +29,14 @@ SUPPORTED_ROLES = {"state", "pulse"}
 SUPPORTED_ORIGINS = {"lkTable", "lkInherited", "analysis", "user"}
 
 
+def has_hcs_metadata(project: ElementTree.Element) -> bool:
+    """Return whether the project contains an HCS metadata envelope marker."""
+    return any(
+        ENVELOPE_MARKER in (node.get("note") or "")
+        for node in project.iter()
+    )
+
+
 def _unique_json_members(pairs: list[tuple[str, object]]) -> dict[str, object]:
     """Reject duplicate keys so note precedence is never ambiguous."""
     result: dict[str, object] = {}
