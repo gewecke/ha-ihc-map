@@ -147,7 +147,7 @@ class IHCProductOutputSwitch(
 
     async def async_turn_on(self, **kwargs: Any) -> None:
         """Turn the IHC output on."""
-        success = await self.hass.async_add_executor_job(
+        success = await self._runtime.async_controller_write(
             self._runtime.controller.set_runtime_value_bool, self._output.id, True
         )
         if not success:
@@ -158,7 +158,7 @@ class IHCProductOutputSwitch(
 
     async def async_turn_off(self, **kwargs: Any) -> None:
         """Turn the IHC output off."""
-        success = await self.hass.async_add_executor_job(
+        success = await self._runtime.async_controller_write(
             self._runtime.controller.set_runtime_value_bool, self._output.id, False
         )
         if not success:
@@ -219,7 +219,7 @@ class IHCFunctionBlockOutputSwitch(CoordinatorEntity, SwitchEntity):
         await self._set_value(False)
 
     async def _set_value(self, value: bool) -> None:
-        success = await self.hass.async_add_executor_job(
+        success = await self._runtime.async_controller_write(
             self._runtime.controller.set_runtime_value_bool,
             self._resource.id,
             value,
@@ -343,7 +343,7 @@ class IHCFunctionBlockSettingSwitch(CoordinatorEntity, SwitchEntity):
         await self._set_value(False)
 
     async def _set_value(self, value: bool) -> None:
-        success = await self.hass.async_add_executor_job(
+        success = await self._runtime.async_controller_write(
             write_function_block_setting, self._runtime.controller, self._setting, value
         )
         if not success:
