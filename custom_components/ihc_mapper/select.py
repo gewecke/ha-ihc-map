@@ -58,6 +58,7 @@ async def async_setup_entry(
             element.id,
             resource,
             is_dimmable=True,
+            allow_switch_groups=True,
         )
         for location in runtime.project.locations
         for element in location.elements
@@ -74,6 +75,7 @@ async def async_setup_entry(
             element.id,
             output,
             is_dimmable=output.resource_type == "airlink_dimming",
+            allow_switch_groups=True,
         )
         for location in runtime.project.locations
         for element in location.elements
@@ -193,7 +195,7 @@ class IHCFunctionBlockSettingSelect(CoordinatorEntity, SelectEntity):
 
 
 class IHCOutputSlaveLightGroupSelect(CoordinatorEntity, SelectEntity):
-    """Choose one HA light group to follow an IHC light output."""
+    """Choose one HA group to follow an IHC output."""
 
     _attr_has_entity_name = True
     _attr_entity_category = EntityCategory.CONFIG
@@ -297,7 +299,7 @@ class IHCOutputSlaveLightGroupSelect(CoordinatorEntity, SelectEntity):
                 for label, entity_id in self._target_labels().items()
                 if entity_id == target
             ),
-            "No slave light group",
+            self._none_option,
         )
 
     def _current_source_value(self) -> int | bool | None:
@@ -414,7 +416,7 @@ class IHCOutputSlaveLightGroupSelect(CoordinatorEntity, SelectEntity):
         if state is None or state.state in {"unknown", "unavailable"}:
             return
 
-        if self._is_dimmable:
+        if self._is_dimmable and target.split(".", 1)[0] == "light":
             level = int(source_value)
             if level == 0:
                 if state.state == "off":
