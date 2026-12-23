@@ -481,29 +481,29 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         await settings_coordinator.async_config_entry_first_refresh()
 
 
-        async def async_process_output_change(
-            resource_id: int, value: object
-        ) -> None:
-            """Publish an SDK notification on Home Assistant's event loop."""
-            if not _is_numeric_runtime_value(value):
-                return
-            data = dict(output_coordinator.data or {})
-            data[resource_id] = value
-            output_coordinator.async_set_updated_data(data)
+    async def async_process_output_change(
+        resource_id: int, value: object
+    ) -> None:
+        """Publish an SDK notification on Home Assistant's event loop."""
+        if not _is_numeric_runtime_value(value):
+            return
+        data = dict(output_coordinator.data or {})
+        data[resource_id] = value
+        output_coordinator.async_set_updated_data(data)
 
-        def output_changed(resource_id: int, value: object) -> None:
-            """Count and forward controller-thread notifications to Home Assistant."""
-            if _is_numeric_runtime_value(value):
-                traffic_stats.record("updates")
-            hass.add_job(async_process_output_change, resource_id, value)
+    def output_changed(resource_id: int, value: object) -> None:
+        """Count and forward controller-thread notifications to Home Assistant."""
+        if _is_numeric_runtime_value(value):
+            traffic_stats.record("updates")
+        hass.add_job(async_process_output_change, resource_id, value)
 
-        for resource_id in output_ids:
-            if not controller.add_notify_event(
-                resource_id, output_changed, delayed=True
-            ):
-                _LOGGER.warning(
-                    "Unable to subscribe to IHC output resource %s", resource_id
-                )
+    for resource_id in output_ids:
+        if not controller.add_notify_event(
+            resource_id, output_changed, delayed=True
+        ):
+            _LOGGER.warning(
+                "Unable to subscribe to IHC output resource %s", resource_id
+            )
 
     async def async_update_traffic() -> dict[str, int]:
         """Return local resource traffic counters without contacting the controller."""
