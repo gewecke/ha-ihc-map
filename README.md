@@ -23,9 +23,11 @@ keypresses from FUGA wall switches in Home Assistant dashboards and automations.
 Function-block input and output roles cannot always be determined from the
 product catalogue, so Mapper also uses source and link information.
 
-IHC Mapper also uses analysis metadata from [House Control Studio
-(HCS)](https://gewecke.studio/hcs) to improve resource classification and apply
-HCS preferences, such as representing a wall plug as a light in Home Assistant.
+[House Control Studio (HCS)](https://gewecke.studio/hcs) performs advanced
+analysis of IHC projects and supplies key metadata to the controller. IHC Mapper
+uses that metadata to identify resource roles and apply product preferences,
+helping the integration interpret each project optimally. For example, HCS can
+indicate that a wall plug should appear as a light in Home Assistant.
 ## Install
 
 In HACS, add `https://github.com/gewecke/ha-ihc-map.git` as a custom 
@@ -89,12 +91,12 @@ precedence over HCS metadata.
 
 ## House Control Studio metadata
 
-IHC Mapper can use analysis metadata provided by [House Control Studio
-(HCS)](https://gewecke.studio/hcs) when that metadata is present in the
-controller's running project. When HCS has updated the controller, the
-controller provides this metadata automatically to IHC Mapper. It helps Mapper
-interpret IHC resources whose purpose cannot be determined from the raw
-datatype alone.
+HCS's advanced project analysis can provide key metadata in the
+controller's running project. When HCS updates the controller, this metadata is
+made available automatically to IHC Mapper. Mapper uses it to interpret
+resources whose purpose cannot be determined from the raw datatype alone and
+to apply HCS's project-specific product preferences. This helps IHC Mapper
+create the most accurate entities for the project.
 
 To have HCS analyse the project and update the controller's metadata:
 
