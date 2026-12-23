@@ -15,6 +15,7 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from . import IHCMapRuntimeData
 from .const import DOMAIN, FAN_PRODUCT_IDS
 from .controller import IHCOutput
+from .coordinator import publish_runtime_value
 
 
 async def async_setup_entry(
@@ -94,7 +95,7 @@ class IHCProductFan(CoordinatorEntity, FanEntity):
             raise HomeAssistantError(
                 f"Unable to turn on IHC fan {self._output.id}"
             )
-        await self.coordinator.async_request_refresh()
+        publish_runtime_value(self.coordinator, self._output.id, True)
 
     async def async_turn_off(self, **kwargs: Any) -> None:
         """Turn off the fan."""
@@ -105,4 +106,4 @@ class IHCProductFan(CoordinatorEntity, FanEntity):
             raise HomeAssistantError(
                 f"Unable to turn off IHC fan {self._output.id}"
             )
-        await self.coordinator.async_request_refresh()
+        publish_runtime_value(self.coordinator, self._output.id, False)
