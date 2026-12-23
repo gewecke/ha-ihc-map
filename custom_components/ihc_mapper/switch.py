@@ -22,6 +22,7 @@ from .const import (
     VALVE_PRODUCT_IDS,
 )
 from .controller import IHCFunctionBlockResource, IHCFunctionBlockSetting, IHCOutput
+from .coordinator import publish_runtime_value
 from .fb_settings import BOOLEAN_TYPES, write_function_block_setting
 from .visibility import (
     function_block_input_is_pulse,
@@ -140,7 +141,7 @@ class IHCProductOutputSwitch(
             raise HomeAssistantError(
                 f"Unable to turn on IHC output {self._output.id}"
             )
-        await self.coordinator.async_request_refresh()
+        publish_runtime_value(self.coordinator, self._output.id, True)
 
     async def async_turn_off(self, **kwargs: Any) -> None:
         """Turn the IHC output off."""
@@ -151,7 +152,7 @@ class IHCProductOutputSwitch(
             raise HomeAssistantError(
                 f"Unable to turn off IHC output {self._output.id}"
             )
-        await self.coordinator.async_request_refresh()
+        publish_runtime_value(self.coordinator, self._output.id, False)
 
 
 class IHCFunctionBlockInputSwitch(CoordinatorEntity, SwitchEntity):
@@ -213,7 +214,7 @@ class IHCFunctionBlockInputSwitch(CoordinatorEntity, SwitchEntity):
             raise HomeAssistantError(
                 f"Unable to set IHC function-block input {self._resource.id}"
             )
-        await self.coordinator.async_request_refresh()
+        publish_runtime_value(self.coordinator, self._resource.id, value)
 
 
 
