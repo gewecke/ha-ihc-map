@@ -144,7 +144,7 @@ class IHCFunctionBlockInputNumber(CoordinatorEntity, NumberEntity):
         else:
             setter = self._runtime.controller.set_runtime_value_float
             value_to_set = float(value)
-        success = await self.hass.async_add_executor_job(
+        success = await self._runtime.async_controller_write(
             setter, self._resource.id, value_to_set
         )
         if not success:
@@ -239,7 +239,7 @@ class IHCFunctionBlockSettingNumber(CoordinatorEntity, NumberEntity):
 
     async def async_set_native_value(self, value: float) -> None:
         """Apply the new configuration value immediately on the controller."""
-        success = await self.hass.async_add_executor_job(
+        success = await self._runtime.async_controller_write(
             write_function_block_setting,
             self._runtime.controller,
             self._setting,
