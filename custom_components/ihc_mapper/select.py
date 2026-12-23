@@ -73,6 +73,24 @@ async def async_setup_entry(
             entry,
             element.kind,
             element.id,
+            resource,
+            is_dimmable=False,
+            allow_switch_groups=True,
+        )
+        for location in runtime.project.locations
+        for element in location.elements
+        if element.kind == "function_block"
+        for resource in element.function_block_resources
+        if resource.direction == "outputs"
+        and resource.resource_type in {"resource_output", "resource_flag"}
+        and runtime.function_block_output_is_light(resource)
+    )
+    async_add_entities(
+        IHCOutputSlaveLightGroupSelect(
+            runtime,
+            entry,
+            element.kind,
+            element.id,
             output,
             is_dimmable=output.resource_type == "airlink_dimming",
             allow_switch_groups=True,
