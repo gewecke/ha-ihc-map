@@ -8,7 +8,7 @@ from homeassistant.components.light import ATTR_BRIGHTNESS
 from homeassistant.components.select import SelectEntity
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import ATTR_ENTITY_ID, EntityCategory
-from homeassistant.core import Event, HomeAssistant, callback
+from homeassistant.core import EVENT_STATE_CHANGED, Event, HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import area_registry, entity_registry as er
 from homeassistant.helpers.entity import DeviceInfo
@@ -341,6 +341,11 @@ class IHCOutputSlaveLightGroupSelect(CoordinatorEntity, SelectEntity):
                 self._async_sync_target(target, source_value)
             )
         self.async_on_remove(self._remove_target_listener)
+        self.async_on_remove(
+            self.hass.bus.async_listen(
+                EVENT_STATE_CHANGED, self._async_group_state_changed
+            )
+        )
 
     @callback
     def _handle_coordinator_update(self) -> None:
@@ -370,6 +375,25 @@ class IHCOutputSlaveLightGroupSelect(CoordinatorEntity, SelectEntity):
         if self._target_listener_remove is not None:
             self._target_listener_remove()
             self._target_listener_remove = None
+
+    @callback
+    def _async_group_state_changed(self, event: Event) -> None:
+        """Refresh target options when a light or switch group changes."""
+        entity_id = event.data.get("entity_id", "")
+        if entity_id.partition(".")[0] not in {"light", "switch"}:
+            return
+        old_state = event.data.get("old_state")
+        new_state = event.data.get("new_state")
+        old_members = (
+            old_state.attributes.get(ATTR_ENTITY_ID) if old_state is not None else None
+        )
+        new_members = (
+            new_state.attributes.get(ATTR_ENTITY_ID) if new_state is not None else None
+        )
+        if old_members != new_members and (
+            old_members is not None or new_members is not None
+        ):
+            self.async_write_ha_state()
 
     @callback
     def _async_target_state_changed(self, event: Event) -> None:
