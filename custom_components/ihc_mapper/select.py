@@ -184,12 +184,13 @@ class IHCFunctionBlockSlaveLightSelect(CoordinatorEntity, SelectEntity):
                 state.attributes.get("supported_color_modes")
             ):
                 continue
-            registry_entry = registry.async_get(state.entity_id)
-            if registry_entry is None or registry_entry.platform != "group":
+            members = state.attributes.get(ATTR_ENTITY_ID)
+            if not _is_light_group_members(members):
                 continue
 
             label = state.name or state.entity_id
-            if registry_entry.area_id is not None:
+            registry_entry = registry.async_get(state.entity_id)
+            if registry_entry is not None and registry_entry.area_id is not None:
                 area = areas.async_get_area(registry_entry.area_id)
                 if area is not None:
                     label = f"{label} — {area.name}"
@@ -354,6 +355,21 @@ class IHCFunctionBlockSlaveLightSelect(CoordinatorEntity, SelectEntity):
             {ATTR_ENTITY_ID: target, ATTR_BRIGHTNESS: brightness},
             blocking=False,
         )
+
+
+def _is_light_group_members(members: object) -> bool:
+    """Check that the entity's group member list contains only light entities."""
+    return (
+        isinstance(members, (list, tuple))
+        and bool(members)
+        and all(
+            isinstance(entity_id, str)
+            and entity_id.startswith("light.")
+            and len(entity_id.split(".")) == 2
+            and bool(entity_id.split(".", 1)[1])
+            for entity_id in members
+        )
+    )
 
 
 def _supports_brightness(color_modes: object) -> bool:
