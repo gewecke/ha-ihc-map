@@ -82,7 +82,7 @@ products with writable On/Off actuators, an HCS project preference can select
 an On/Off light or switch. A local IHC Mapper preference takes precedence over
 the HCS preference, which takes precedence over the product catalogue. This
 does not add brightness or other capabilities. Supported product inputs
-include momentary button controls, hidden by default, and hidden button event entities. Discrete sensor
+include momentary button controls and button event entities, both hidden by default. Discrete sensor
 inputs appear as binary sensors. Supported temperature, humidity, and
 illuminance readings appear as sensors.
 
