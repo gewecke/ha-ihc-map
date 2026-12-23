@@ -79,6 +79,17 @@ async def async_setup_entry(
         and not function_block_input_is_pulse(resource, runtime.function_block_roles)
     )
     async_add_entities(
+        IHCFunctionBlockOutputSwitch(runtime, element.id, resource)
+        for location in runtime.project.locations
+        for element in location.elements
+        if element.kind == "function_block"
+        for resource in element.function_block_resources
+        if resource.direction == "outputs"
+        and resource.resource_type in FUNCTION_BLOCK_BOOLEAN_TYPES
+        and not function_block_input_is_pulse(resource, runtime.function_block_roles)
+        and not runtime.function_block_output_is_light(resource)
+    )
+    async_add_entities(
         IHCFunctionBlockSettingSwitch(runtime, element.id, setting)
         for location in runtime.project.locations
         for element in location.elements
@@ -153,6 +164,69 @@ class IHCProductOutputSwitch(
                 f"Unable to turn off IHC output {self._output.id}"
             )
         publish_runtime_value(self.coordinator, self._output.id, False)
+
+
+
+class IHCFunctionBlockOutputSwitch(CoordinatorEntity, SwitchEntity):
+    """Writable Boolean State output of a function block."""
+
+    _attr_has_entity_name = True
+    _attr_device_class = SwitchDeviceClass.SWITCH
+
+    def __init__(
+        self,
+        runtime: IHCMapRuntimeData,
+        element_id: int,
+        resource: IHCFunctionBlockResource,
+    ) -> None:
+        """Initialize a Boolean State output control."""
+        super().__init__(runtime.output_coordinator)
+        self._runtime = runtime
+        self._resource = resource
+        self._attr_unique_id = f"ihc_output_{resource.id}"
+        self._attr_name = resource.name
+        self._attr_entity_registry_visible_default = (
+            not function_block_resource_hidden_by_default(resource)
+        )
+        self._attr_device_info = DeviceInfo(
+            identifiers={(DOMAIN, f"ihc_functionblock_{element_id}")}
+        )
+
+    @property
+    def suggested_object_id(self) -> str:
+        """Use the stable resource ID for the Home Assistant entity ID."""
+        return f"ihc_output_{self._resource.id}"
+
+    @property
+    def available(self) -> bool:
+        """Return whether the controller supplied a Boolean state."""
+        value = self.coordinator.data.get(self._resource.id)
+        return super().available and isinstance(value, (bool, int)) and value in (0, 1)
+
+    @property
+    def is_on(self) -> bool:
+        """Return the latest output value."""
+        return bool(self.coordinator.data.get(self._resource.id, False))
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        """Set the output to true."""
+        await self._set_value(True)
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        """Set the output to false."""
+        await self._set_value(False)
+
+    async def _set_value(self, value: bool) -> None:
+        success = await self.hass.async_add_executor_job(
+            self._runtime.controller.set_runtime_value_bool,
+            self._resource.id,
+            value,
+        )
+        if not success:
+            raise HomeAssistantError(
+                f"Unable to set IHC function-block output {self._resource.id}"
+            )
+        publish_runtime_value(self.coordinator, self._resource.id, value)
 
 
 class IHCFunctionBlockInputSwitch(CoordinatorEntity, SwitchEntity):
