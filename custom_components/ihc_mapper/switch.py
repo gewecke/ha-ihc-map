@@ -281,7 +281,7 @@ class IHCFunctionBlockInputSwitch(CoordinatorEntity, SwitchEntity):
         await self._set_value(False)
 
     async def _set_value(self, value: bool) -> None:
-        success = await self.hass.async_add_executor_job(
+        success = await self._runtime.async_controller_write(
             self._runtime.controller.set_runtime_value_bool,
             self._resource.id,
             value,
