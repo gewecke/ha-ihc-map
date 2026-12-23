@@ -1,0 +1,55 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Se connecter à un contrôleur IHC",
+        "description": "Saisissez le nom d’hôte ou l’adresse IP du contrôleur ainsi que les identifiants de connexion. Le nom d’utilisateur et le mot de passe sont préremplis avec admin. HTTPS chiffre le trafic, mais ne vérifie pas le certificat autosigné du contrôleur.",
+        "data": {
+          "host": "Nom d’hôte ou adresse IP du contrôleur (port facultatif)",
+          "username": "Nom d’utilisateur",
+          "password": "Mot de passe"
+        }
+      },
+      "reconfigure": {
+        "title": "Reconfigurer le contrôleur IHC",
+        "description": "Mettez à jour l’adresse du contrôleur ou les identifiants. Laissez le mot de passe vide pour conserver le mot de passe actuel.",
+        "data": {
+          "host": "Nom d’hôte, adresse IP ou URL du contrôleur",
+          "username": "Nom d’utilisateur",
+          "password": "Nouveau mot de passe (facultatif)"
+        }
+      },
+      "map_locations": {
+        "title": "Association des emplacements",
+        "description": "Emplacement IHC → associer à une zone Home Assistant. Les zones portant le même nom sont présélectionnées. Vérifiez les associations avant de continuer. Vous pouvez laisser un emplacement sans association. Le projet contient {location_count} emplacements."
+      }
+    },
+    "error": {
+      "invalid_host": "Saisissez un nom d’hôte ou une adresse IP avec un port facultatif, ou une URL http:// ou https:// valide sans chemin.",
+      "invalid_auth": "Le contrôleur a refusé le nom d’utilisateur ou le mot de passe.",
+      "invalid_project": "Le contrôleur n’a pas renvoyé de projet lisible contenant des emplacements.",
+      "already_configured": "Une autre entrée de contrôleur IHC utilise déjà cette URL.",
+      "cannot_connect": "Impossible de se connecter au contrôleur ou de lire son projet."
+    },
+    "abort": {
+      "already_configured": "Ce contrôleur est déjà configuré."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Association des emplacements",
+        "description": "## Association des emplacements\n\nEmplacement IHC → associer à une zone Home Assistant. Choisissez une zone pour chaque emplacement ou laissez-le sans association. Le projet contient {location_count} emplacements."
+      }
+    },
+    "error": {
+      "cannot_connect": "Impossible de se connecter au contrôleur ou de lire son projet."
+    }
+  },
+  "services": {
+    "apply_visibility_rules": {
+      "name": "Appliquer les règles de visibilité",
+      "description": "Applique à nouveau les règles de visibilité actuelles d’IHC Mapper à toutes les entités IHC Mapper. Cela remplace les choix de visibilité manuels pour ces entités."
+    }
+  }
+}
