@@ -154,17 +154,18 @@ Assistant entities. Create and manage groups in **Settings → Devices & service
   such as smart plugs.
 
 On the IHC Mapper device page, choose the group in that output's **Slave group**
-selector. Plug outputs list both light and switch groups; other light outputs
-list light groups only. Group areas are included in labels when available. Each
-IHC output can follow one group. Put multiple members in the HA group when one
-IHC output should control several targets.
+selector. Light and plug outputs list both light groups and switch groups.
+Group areas are included in labels when available. Each IHC output can follow
+one group. Put multiple members in the HA group when one IHC output should
+control several targets.
 
 The IHC output is the master. When it changes, IHC Mapper updates the selected
 group:
 
-- A dimmable IHC output sends its level as brightness. At level zero, the group
-  turns off; at a nonzero level, it turns on at that brightness.
-- Binary product lights and plug outputs send only on or off.
+- A dimmable IHC output sends brightness to a Light Group. At level zero, the
+  group turns off; at a nonzero level, it turns on at that brightness.
+- All outputs send only on or off to a Switch Group. Binary product lights and
+  plug outputs also send only on or off to Light Groups.
 
 HA handles group members according to their capabilities. For example, an
 on/off-only member can still turn on when a dimmable group receives a nonzero
