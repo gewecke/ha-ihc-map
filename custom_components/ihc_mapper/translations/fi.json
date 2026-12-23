@@ -1,0 +1,55 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Yhdistä IHC-ohjaimeen",
+        "description": "Anna ohjaimen isäntänimi tai IP-osoite ja kirjautumistiedot. Käyttäjänimi ja salasana on esitäytetty arvolla admin. HTTPS salaa liikenteen, mutta ei tarkista ohjaimen itseallekirjoitettua varmennetta.",
+        "data": {
+          "host": "Ohjaimen isäntänimi tai IP-osoite (portti valinnainen)",
+          "username": "Käyttäjänimi",
+          "password": "Salasana"
+        }
+      },
+      "reconfigure": {
+        "title": "Määritä IHC-ohjain uudelleen",
+        "description": "Päivitä ohjaimen osoite tai kirjautumistiedot. Jätä salasana tyhjäksi, jos haluat säilyttää nykyisen salasanan.",
+        "data": {
+          "host": "Ohjaimen isäntänimi, IP-osoite tai URL-osoite",
+          "username": "Käyttäjänimi",
+          "password": "Uusi salasana (valinnainen)"
+        }
+      },
+      "map_locations": {
+        "title": "Sijaintien määritys",
+        "description": "IHC-sijainti → yhdistä Home Assistant -alueeseen. Samannimiset alueet valitaan valmiiksi. Tarkista määritykset ennen jatkamista. Voit jättää sijainnin yhdistämättä. Projekti sisältää {location_count} sijaintia."
+      }
+    },
+    "error": {
+      "invalid_host": "Anna isäntänimi tai IP-osoite ja valinnainen portti tai kelvollinen http://- tai https://-URL ilman polkua.",
+      "invalid_auth": "Ohjain hylkäsi käyttäjänimen tai salasanan.",
+      "invalid_project": "Ohjain ei palauttanut luettavaa sijainteja sisältävää projektia.",
+      "already_configured": "Toinen IHC-ohjainmääritys käyttää jo tätä ohjaimen URL-osoitetta.",
+      "cannot_connect": "Yhteyden muodostaminen ohjaimeen tai projektin lukeminen epäonnistui."
+    },
+    "abort": {
+      "already_configured": "Tämä ohjain on jo määritetty."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Sijaintien määritys",
+        "description": "## Sijaintien määritys\n\nIHC-sijainti → yhdistä Home Assistant -alueeseen. Valitse alue kullekin sijainnille tai jätä se yhdistämättä. Projekti sisältää {location_count} sijaintia."
+      }
+    },
+    "error": {
+      "cannot_connect": "Yhteyden muodostaminen ohjaimeen tai projektin lukeminen epäonnistui."
+    }
+  },
+  "services": {
+    "apply_visibility_rules": {
+      "name": "Ota näkyvyyssäännöt käyttöön",
+      "description": "Käytä IHC Mapperin nykyisiä näkyvyyssääntöjä uudelleen kaikkiin IHC Mapper -entiteetteihin. Tämä ohittaa näiden entiteettien manuaaliset näkyvyysvalinnat."
+    }
+  }
+}
