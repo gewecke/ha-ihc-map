@@ -1,0 +1,55 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Koble til en IHC-kontroller",
+        "description": "Skriv inn kontrollerens vertsnavn eller IP-adresse og påloggingsinformasjon. Brukernavn og passord er forhåndsutfylt med admin. HTTPS krypterer trafikken, men kontrollerer ikke kontrollerens selvsignerte sertifikat.",
+        "data": {
+          "host": "Kontrollerens vertsnavn eller IP-adresse (valgfri port)",
+          "username": "Brukernavn",
+          "password": "Passord"
+        }
+      },
+      "reconfigure": {
+        "title": "Konfigurer IHC-kontrolleren på nytt",
+        "description": "Oppdater kontrollerens adresse eller påloggingsinformasjon. La passordet stå tomt for å beholde det nåværende passordet.",
+        "data": {
+          "host": "Kontrollerens vertsnavn, IP-adresse eller URL",
+          "username": "Brukernavn",
+          "password": "Nytt passord (valgfritt)"
+        }
+      },
+      "map_locations": {
+        "title": "Stedstilknytning",
+        "description": "IHC-sted → knytt til et Home Assistant-område. Områder med samme navn forhåndsvelges. Gå gjennom tilknytningene før du fortsetter. Du kan la et sted stå uten tilknytning. Prosjektet inneholder {location_count} steder."
+      }
+    },
+    "error": {
+      "invalid_host": "Skriv inn et vertsnavn eller en IP-adresse med valgfri port, eller en gyldig http://- eller https://-URL uten sti.",
+      "invalid_auth": "Kontrolleren avviste brukernavnet eller passordet.",
+      "invalid_project": "Kontrolleren returnerte ikke et lesbart prosjekt med steder.",
+      "already_configured": "En annen IHC-kontrolleroppføring bruker allerede denne kontroller-URL-en.",
+      "cannot_connect": "Kunne ikke koble til kontrolleren eller lese prosjektet."
+    },
+    "abort": {
+      "already_configured": "Denne kontrolleren er allerede konfigurert."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Stedstilknytning",
+        "description": "## Stedstilknytning\n\nIHC-sted → knytt til et Home Assistant-område. Velg et område for hvert sted, eller la det stå uten tilknytning. Prosjektet inneholder {location_count} steder."
+      }
+    },
+    "error": {
+      "cannot_connect": "Kunne ikke koble til kontrolleren eller lese prosjektet."
+    }
+  },
+  "services": {
+    "apply_visibility_rules": {
+      "name": "Bruk synlighetsregler",
+      "description": "Bruk IHC Mappers gjeldende synlighetsregler på nytt for alle IHC Mapper-entiteter. Dette overstyrer manuelle synlighetsvalg for disse entitetene."
+    }
+  }
+}
