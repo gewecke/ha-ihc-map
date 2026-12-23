@@ -1,0 +1,55 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Anslut till en IHC-controller",
+        "description": "Ange controllerns värdnamn eller IP-adress och inloggningsuppgifter. Användarnamn och lösenord är förifyllda med admin. HTTPS krypterar trafiken men verifierar inte controllerns självsignerade certifikat.",
+        "data": {
+          "host": "Controllerns värdnamn eller IP-adress (valfri port)",
+          "username": "Användarnamn",
+          "password": "Lösenord"
+        }
+      },
+      "reconfigure": {
+        "title": "Konfigurera om IHC-controller",
+        "description": "Uppdatera controllerns adress eller inloggningsuppgifter. Lämna lösenordet tomt för att behålla det nuvarande lösenordet.",
+        "data": {
+          "host": "Controllerns värdnamn, IP-adress eller URL",
+          "username": "Användarnamn",
+          "password": "Nytt lösenord (valfritt)"
+        }
+      },
+      "map_locations": {
+        "title": "Platsmappning",
+        "description": "IHC-plats → mappa till ett Home Assistant-område. Områden med samma namn väljs i förväg. Granska mappningarna innan du fortsätter. Du kan lämna en plats omappad. Projektet innehåller {location_count} platser."
+      }
+    },
+    "error": {
+      "invalid_host": "Ange ett värdnamn eller en IP-adress med valfri port, eller en giltig http://- eller https://-URL utan sökväg.",
+      "invalid_auth": "Controllern avvisade användarnamnet eller lösenordet.",
+      "invalid_project": "Controllern returnerade inget läsbart projekt med platser.",
+      "already_configured": "En annan IHC-controllerpost använder redan denna controller-URL.",
+      "cannot_connect": "Det gick inte att ansluta till controllern eller läsa projektet."
+    },
+    "abort": {
+      "already_configured": "Den här controllern är redan konfigurerad."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Platsmappning",
+        "description": "## Platsmappning\n\nIHC-plats → mappa till ett Home Assistant-område. Välj ett område för varje plats eller lämna den omappad. Projektet innehåller {location_count} platser."
+      }
+    },
+    "error": {
+      "cannot_connect": "Det gick inte att ansluta till controllern eller läsa projektet."
+    }
+  },
+  "services": {
+    "apply_visibility_rules": {
+      "name": "Tillämpa synlighetsregler",
+      "description": "Tillämpa IHC Mappers aktuella synlighetsregler igen på alla IHC Mapper-entiteter. Detta åsidosätter manuella synlighetsval för dessa entiteter."
+    }
+  }
+}
