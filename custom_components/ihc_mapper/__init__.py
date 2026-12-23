@@ -599,6 +599,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     entry.async_on_unload(settings_coordinator.async_add_listener(async_check_metadata_roles))
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    _remove_orphaned_function_block_devices(hass, entry, device_registry)
 
     def input_changed(resource_id: int, value: object) -> None:
         """Count and forward controller-thread input changes to Home Assistant."""
@@ -681,6 +682,42 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         return False
     await hass.async_add_executor_job(entry.runtime_data.controller.disconnect, 5)
     return True
+
+
+def _remove_orphaned_function_block_devices(
+    hass: HomeAssistant,
+    entry: ConfigEntry,
+    device_registry: dr.DeviceRegistry,
+) -> None:
+    """Remove empty device entries created by the former FB selector ID typo."""
+    entity_registry = er.async_get(hass)
+    devices_with_entities = {
+        entity.device_id
+        for entity in entity_registry.entities.values()
+        if entity.device_id is not None
+    }
+    removed = 0
+
+    for device in tuple(device_registry.devices.values()):
+        if (
+            entry.entry_id not in device.config_entries
+            or device.id in devices_with_entities
+            or device.via_device_id is not None
+            or device.name_by_user is not None
+            or not any(
+                domain == DOMAIN and identifier.startswith("ihc_function_block_")
+                for domain, identifier in device.identifiers
+            )
+        ):
+            continue
+        device_registry.async_remove_device(device.id)
+        removed += 1
+
+    if removed:
+        _LOGGER.info(
+            "Removed %s empty IHC Mapper function-block devices left by the former slave selector identifier",
+            removed,
+        )
 
 
 def _valid_role_overrides(
