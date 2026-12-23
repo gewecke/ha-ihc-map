@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
-from homeassistant.components.light import ATTR_BRIGHTNESS, ColorMode
+from homeassistant.components.light import ATTR_BRIGHTNESS
 from homeassistant.components.select import SelectEntity
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import ATTR_ENTITY_ID, EntityCategory
@@ -18,7 +18,11 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from . import IHCMapRuntimeData
 from .const import CONF_FUNCTION_BLOCK_LIGHT_TARGETS, DOMAIN
-from .controller import IHCFunctionBlockResource, IHCFunctionBlockSetting
+from .controller import (
+    IHCFunctionBlockResource,
+    IHCFunctionBlockSetting,
+    IHCOutput,
+)
 from .fb_settings import write_function_block_setting
 from .light import ihc_level_to_brightness
 
@@ -43,13 +47,37 @@ async def async_setup_entry(
         and (setting.resource_type != "resource_enum" or setting.enum_choices)
     )
     async_add_entities(
-        IHCFunctionBlockSlaveLightSelect(runtime, entry, element.id, resource)
+        IHCOutputSlaveLightGroupSelect(
+            runtime,
+            entry,
+            element.kind,
+            element.id,
+            resource,
+            is_dimmable=True,
+        )
         for location in runtime.project.locations
         for element in location.elements
         if element.kind == "function_block"
         for resource in element.function_block_resources
         if resource.direction == "outputs"
         and resource.resource_type == "resource_light_level"
+    )
+    async_add_entities(
+        IHCOutputSlaveLightGroupSelect(
+            runtime,
+            entry,
+            element.kind,
+            element.id,
+            output,
+            is_dimmable=output.resource_type == "airlink_dimming",
+        )
+        for location in runtime.project.locations
+        for element in location.elements
+        if element.kind == "product"
+        for output in element.outputs
+        if output.resource_type
+        in {"dataline_output", "airlink_relay", "airlink_dimming"}
+        and runtime.product_output_is_light(element, output)
     )
 
 
@@ -142,8 +170,8 @@ class IHCFunctionBlockSettingSelect(CoordinatorEntity, SelectEntity):
 
 
 
-class IHCFunctionBlockSlaveLightSelect(CoordinatorEntity, SelectEntity):
-    """Choose one HA brightness light to follow an IHC light-level output."""
+class IHCOutputSlaveLightGroupSelect(CoordinatorEntity, SelectEntity):
+    """Choose one HA light group to follow an IHC light output."""
 
     _attr_has_entity_name = True
     _attr_entity_category = EntityCategory.CONFIG
@@ -153,25 +181,29 @@ class IHCFunctionBlockSlaveLightSelect(CoordinatorEntity, SelectEntity):
         self,
         runtime: IHCMapRuntimeData,
         entry: ConfigEntry,
+        element_kind: str,
         element_id: int,
-        resource: IHCFunctionBlockResource,
+        resource: IHCOutput | IHCFunctionBlockResource,
+        *,
+        is_dimmable: bool,
     ) -> None:
-        """Create a device-scoped target selector for one FB light output."""
+        """Create a device-scoped target selector for one IHC light output."""
         super().__init__(runtime.output_coordinator)
         self._runtime = runtime
         self._entry = entry
         self._resource = resource
+        self._is_dimmable = is_dimmable
         self._attr_unique_id = f"ihc_output_light_slave_{resource.id}"
         self._attr_name = f"Slave light group for {resource.name}"
         self._attr_device_info = DeviceInfo(
-            identifiers={(DOMAIN, f"ihc_functionblock_{element_id}")}
+            identifiers={(DOMAIN, f"ihc_{element_kind}_{element_id}")}
         )
-        self._last_source_level: int | None = None
+        self._last_source_value: int | bool | None = None
         self._target_listener_remove: Callable[[], None] | None = None
 
     @property
     def suggested_object_id(self) -> str:
-        """Keep the selector tied to the stable FB resource ID."""
+        """Keep the selector tied to the stable IHC output resource ID."""
         return self._attr_unique_id
 
     def _target_labels(self) -> dict[str, str]:
@@ -218,7 +250,7 @@ class IHCFunctionBlockSlaveLightSelect(CoordinatorEntity, SelectEntity):
 
     @property
     def current_option(self) -> str:
-        """Return the chosen light's label, or the unlinked option."""
+        """Return the chosen light group's label, or the unlinked option."""
         target = self._runtime.function_block_light_targets.get(self._resource.id)
         if target is None:
             return "No slave light group"
@@ -231,28 +263,41 @@ class IHCFunctionBlockSlaveLightSelect(CoordinatorEntity, SelectEntity):
             "No slave light group",
         )
 
+    def _current_source_value(self) -> int | bool | None:
+        """Read this source as a binary state or an IHC light level."""
+        value = self.coordinator.data.get(self._resource.id)
+        if self._is_dimmable:
+            return _source_level(value)
+        if isinstance(value, (bool, int, float)):
+            return bool(value)
+        return None
+
     async def async_added_to_hass(self) -> None:
         """Start following the source's current value when a mapping exists."""
         await super().async_added_to_hass()
-        level = _source_level(self.coordinator.data.get(self._resource.id))
-        self._last_source_level = level
+        source_value = self._current_source_value()
+        self._last_source_value = source_value
         target = self._runtime.function_block_light_targets.get(self._resource.id)
         self._set_target_listener(target)
-        if level is not None and target is not None:
-            self.hass.async_create_task(self._async_sync_target(target, level))
+        if source_value is not None and target is not None:
+            self.hass.async_create_task(
+                self._async_sync_target(target, source_value)
+            )
         self.async_on_remove(self._remove_target_listener)
 
     @callback
     def _handle_coordinator_update(self) -> None:
-        """Follow changes to this FB output without reacting to other outputs."""
+        """Follow changes to this IHC output without reacting to other outputs."""
         super()._handle_coordinator_update()
-        level = _source_level(self.coordinator.data.get(self._resource.id))
-        if level is None or level == self._last_source_level:
+        source_value = self._current_source_value()
+        if source_value is None or source_value == self._last_source_value:
             return
-        self._last_source_level = level
+        self._last_source_value = source_value
         target = self._runtime.function_block_light_targets.get(self._resource.id)
         if target is not None:
-            self.hass.async_create_task(self._async_sync_target(target, level))
+            self.hass.async_create_task(
+                self._async_sync_target(target, source_value)
+            )
 
     def _set_target_listener(self, target: str | None) -> None:
         """Retry the initial sync when a configured target becomes available."""
@@ -271,7 +316,7 @@ class IHCFunctionBlockSlaveLightSelect(CoordinatorEntity, SelectEntity):
 
     @callback
     def _async_target_state_changed(self, event: Event) -> None:
-        """Apply the current source value when a target first becomes available."""
+        """Apply the current source value when a target becomes available."""
         old_state = event.data.get("old_state")
         new_state = event.data.get("new_state")
         if (
@@ -284,12 +329,14 @@ class IHCFunctionBlockSlaveLightSelect(CoordinatorEntity, SelectEntity):
         ):
             return
         target = self._runtime.function_block_light_targets.get(self._resource.id)
-        level = _source_level(self.coordinator.data.get(self._resource.id))
-        if target == new_state.entity_id and level is not None:
-            self.hass.async_create_task(self._async_sync_target(target, level))
+        source_value = self._current_source_value()
+        if target == new_state.entity_id and source_value is not None:
+            self.hass.async_create_task(
+                self._async_sync_target(target, source_value)
+            )
 
     async def async_select_option(self, option: str) -> None:
-        """Save the selected target and immediately apply the current FB level."""
+        """Save the selected group and immediately apply the current IHC state."""
         if option == "No slave light group":
             target = None
         else:
@@ -317,38 +364,53 @@ class IHCFunctionBlockSlaveLightSelect(CoordinatorEntity, SelectEntity):
         )
         self.async_write_ha_state()
 
-        level = _source_level(self.coordinator.data.get(self._resource.id))
-        self._last_source_level = level
-        if target is not None and level is not None:
-            await self._async_sync_target(target, level)
+        source_value = self._current_source_value()
+        self._last_source_value = source_value
+        if target is not None and source_value is not None:
+            await self._async_sync_target(target, source_value)
 
-    async def _async_sync_target(self, target: str, level: int) -> None:
-        """Mirror this FB level to the selected HA light."""
+    async def _async_sync_target(
+        self, target: str, source_value: int | bool
+    ) -> None:
+        """Mirror this IHC light output to the selected light group."""
         state = self.hass.states.get(target)
         if state is None or state.state in {"unknown", "unavailable"}:
             return
 
-        if level == 0:
-            if state.state == "off":
+        if self._is_dimmable:
+            level = int(source_value)
+            if level == 0:
+                if state.state == "off":
+                    return
+                await self.hass.services.async_call(
+                    "light",
+                    "turn_off",
+                    {ATTR_ENTITY_ID: target},
+                    blocking=False,
+                )
+                return
+
+            brightness = ihc_level_to_brightness(level)
+            if (
+                state.state == "on"
+                and state.attributes.get(ATTR_BRIGHTNESS) == brightness
+            ):
                 return
             await self.hass.services.async_call(
                 "light",
-                "turn_off",
-                {ATTR_ENTITY_ID: target},
+                "turn_on",
+                {ATTR_ENTITY_ID: target, ATTR_BRIGHTNESS: brightness},
                 blocking=False,
             )
             return
 
-        brightness = ihc_level_to_brightness(level)
-        if (
-            state.state == "on"
-            and state.attributes.get(ATTR_BRIGHTNESS) == brightness
-        ):
+        if bool(source_value) == (state.state == "on"):
             return
+        service = "turn_on" if source_value else "turn_off"
         await self.hass.services.async_call(
             "light",
-            "turn_on",
-            {ATTR_ENTITY_ID: target, ATTR_BRIGHTNESS: brightness},
+            service,
+            {ATTR_ENTITY_ID: target},
             blocking=False,
         )
 
