@@ -17,11 +17,13 @@ Devices are populated with entities and event handlers that match their
 functions. IHC represents both Boolean states and pulses as Boolean resources,
 so IHC Mapper uses several strategies to determine their intended meaning.
 
-The product catalogue ensures that wall switches produce keypress events and
-that product outputs create state switches. It also adds buttons to simulate
-keypresses from FUGA wall switches in Home Assistant dashboards and automations.
-Function-block input and output roles cannot always be determined from the
-product catalogue, so Mapper also uses source and link information.
+Product codes determine how products are represented in Home Assistant.
+Depending on the product, outputs can become lights, outlet switches, sirens,
+valves, fans, or generic switches. Product inputs can provide press and release
+events and momentary controls, while sensor inputs expose their supported
+readings. Function-block resources are mapped from their datatype and
+direction, with project links and HCS metadata used to interpret roles where
+needed.
 
 [House Control Studio (HCS)](https://gewecke.studio/hcs) performs advanced
 analysis of IHC projects and supplies key metadata to the controller. IHC Mapper
@@ -30,13 +32,23 @@ helping the integration interpret each project optimally. For example, HCS can
 indicate that a wall plug should appear as a light in Home Assistant.
 ## Install
 
-In HACS, add `https://github.com/gewecke/ha-ihc-map.git` as a custom 
-repository with the category **Integration**, install **IHC Mapper**, then 
-restart Home Assistant.
+For **Home Assistant 2026.11 and later**, use the built-in Marketplace:
+
+1. Go to **Settings → Marketplace → Add from link**.
+2. Enter `https://github.com/gewecke/ha-ihc-map` and add the repository. Connect
+   GitHub if Home Assistant prompts you.
+3. Open **IHC Mapper** in the Marketplace and select **Install**. Home Assistant
+   opens the setup flow when the integration is ready.
+
+For **earlier Home Assistant versions with HACS**, open HACS → **⋮ → Custom
+repositories**, add `https://github.com/gewecke/ha-ihc-map` as an **Integration**,
+then download IHC Mapper. Restart Home Assistant and add it from **Settings →
+Devices & services → Add integration**.
 
 ## Set up
 
-1. Add **IHC Mapper** from **Settings → Devices & services → Add integration**.
+1. If the setup flow did not open after installation, add **IHC Mapper** from
+   **Settings → Devices & services → Add integration**.
 2. Enter the controller hostname or IP address and credentials. The
    username and password start as `admin`; replace them if your controller
    uses different credentials. Bare hostnames and IP addresses use `http://`
