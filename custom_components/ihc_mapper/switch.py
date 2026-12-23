@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from typing import Any
 
 from homeassistant.components.switch import SwitchDeviceClass, SwitchEntity
@@ -29,6 +30,19 @@ from .visibility import (
     function_block_resource_role,
     function_block_resource_hidden_by_default,
 )
+
+_LOGGER = logging.getLogger(__name__)
+
+
+def _log_switch_command(entity_id: str, action: str, resource_id: int) -> None:
+    """Log when Home Assistant delivers a switch command to the integration."""
+    _LOGGER.debug(
+        "HA switch command received: %s for %s (IHC resource %s)",
+        action,
+        entity_id,
+        resource_id,
+    )
+
 
 BOOLEAN_OUTPUT_TYPES = {
     "dataline_output",
@@ -147,6 +161,7 @@ class IHCProductOutputSwitch(
 
     async def async_turn_on(self, **kwargs: Any) -> None:
         """Turn the IHC output on."""
+        _log_switch_command(self.entity_id, "turn_on", self._output.id)
         success = await self._runtime.async_controller_write(
             self._runtime.controller.set_runtime_value_bool, self._output.id, True
         )
@@ -158,6 +173,7 @@ class IHCProductOutputSwitch(
 
     async def async_turn_off(self, **kwargs: Any) -> None:
         """Turn the IHC output off."""
+        _log_switch_command(self.entity_id, "turn_off", self._output.id)
         success = await self._runtime.async_controller_write(
             self._runtime.controller.set_runtime_value_bool, self._output.id, False
         )
@@ -212,10 +228,12 @@ class IHCFunctionBlockOutputSwitch(CoordinatorEntity, SwitchEntity):
 
     async def async_turn_on(self, **kwargs: Any) -> None:
         """Set the output to true."""
+        _log_switch_command(self.entity_id, "turn_on", self._resource.id)
         await self._set_value(True)
 
     async def async_turn_off(self, **kwargs: Any) -> None:
         """Set the output to false."""
+        _log_switch_command(self.entity_id, "turn_off", self._resource.id)
         await self._set_value(False)
 
     async def _set_value(self, value: bool) -> None:
@@ -274,10 +292,12 @@ class IHCFunctionBlockInputSwitch(CoordinatorEntity, SwitchEntity):
 
     async def async_turn_on(self, **kwargs: Any) -> None:
         """Set the input resource to true."""
+        _log_switch_command(self.entity_id, "turn_on", self._resource.id)
         await self._set_value(True)
 
     async def async_turn_off(self, **kwargs: Any) -> None:
         """Set the input resource to false."""
+        _log_switch_command(self.entity_id, "turn_off", self._resource.id)
         await self._set_value(False)
 
     async def _set_value(self, value: bool) -> None:
@@ -336,6 +356,8 @@ class IHCFunctionBlockSettingSwitch(CoordinatorEntity, SwitchEntity):
 
     async def async_turn_on(self, **kwargs: Any) -> None:
         """Apply the configured value immediately through IHC's setting channel."""
+        _log_switch_command(self.entity_id, "turn_off", self._setting.id)
+        _log_switch_command(self.entity_id, "turn_on", self._setting.id)
         await self._set_value(True)
 
     async def async_turn_off(self, **kwargs: Any) -> None:
