@@ -119,8 +119,10 @@ class IHCMapRuntimeData:
             resource_id not in self.function_block_role_overrides
             for resource_id in self.hcs_function_block_roles
         ) or any(
-            resource_id not in self.function_block_role_overrides
-            and self.function_block_roles.get(resource_id, "state") != "pulse"
+            self.function_block_role_overrides.get(
+                resource_id, self.function_block_roles.get(resource_id, "state")
+            )
+            != "pulse"
             for resource_id in self.function_block_light_outputs
         ):
             return "Applied"
