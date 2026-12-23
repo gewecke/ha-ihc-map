@@ -215,7 +215,6 @@ class IHCProductDimmingLight(CoordinatorEntity, LightEntity, RestoreEntity):
 
     async def async_turn_on(self, **kwargs: Any) -> None:
         """Set requested brightness or restore the last non-zero brightness."""
-        _log_light_command(self.entity_id, "turn_on", self._resource.id)
         _log_light_command(self.entity_id, "turn_on", self._output.id)
         requested_brightness = kwargs.get("brightness")
         if requested_brightness is not None:
@@ -332,6 +331,7 @@ class IHCFunctionBlockDimmingLight(CoordinatorEntity, LightEntity, RestoreEntity
 
     async def async_turn_on(self, **kwargs: Any) -> None:
         """Set requested brightness or restore the last non-zero brightness."""
+        _log_light_command(self.entity_id, "turn_on", self._resource.id)
         requested_brightness = kwargs.get("brightness")
         if requested_brightness is not None:
             value = _brightness_to_ihc_level(requested_brightness)
