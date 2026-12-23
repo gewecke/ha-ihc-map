@@ -684,7 +684,7 @@ def _valid_role_overrides(
 def _valid_function_block_light_targets(
     project: IHCRunningProject, stored: object
 ) -> dict[int, str]:
-    """Keep light links for current function-block light outputs."""
+    """Keep light links for current product and function-block light outputs."""
     if not isinstance(stored, dict):
         return {}
     valid_sources = {
@@ -696,6 +696,15 @@ def _valid_function_block_light_targets(
         if resource.direction == "outputs"
         and resource.resource_type == "resource_light_level"
     }
+    valid_sources.update(
+        output.id
+        for location in project.locations
+        for element in location.elements
+        if element.kind == "product"
+        for output in element.outputs
+        if output.resource_type
+        in {"dataline_output", "airlink_relay", "airlink_dimming"}
+    )
     result: dict[int, str] = {}
     for raw_id, target in stored.items():
         try:
