@@ -248,8 +248,9 @@ class IHCOutputSlaveLightGroupSelect(CoordinatorEntity, SelectEntity):
         target_domains = ("light", "switch") if self._allow_switch_groups else ("light",)
         for domain in target_domains:
             for state in self.hass.states.async_all(domain):
-                members = state.attributes.get(ATTR_ENTITY_ID)
-                if not _is_group_members(members, domain):
+                # The HA group entity is the target. Leave its members and
+                # their domains to Home Assistant's group implementation.
+                if ATTR_ENTITY_ID not in state.attributes:
                     continue
 
                 label = state.name or state.entity_id
@@ -450,21 +451,6 @@ class IHCOutputSlaveLightGroupSelect(CoordinatorEntity, SelectEntity):
             {ATTR_ENTITY_ID: target},
             blocking=False,
         )
-
-
-def _is_group_members(members: object, domain: str) -> bool:
-    """Check that a group has a non-empty list of members from one domain."""
-    return (
-        isinstance(members, (list, tuple))
-        and bool(members)
-        and all(
-            isinstance(entity_id, str)
-            and entity_id.startswith(f"{domain}.")
-            and len(entity_id.split(".")) == 2
-            and bool(entity_id.split(".", 1)[1])
-            for entity_id in members
-        )
-    )
 
 
 def _source_level(value: object) -> int | None:
