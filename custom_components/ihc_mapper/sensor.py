@@ -83,6 +83,7 @@ async def async_setup_entry(
     )
     async_add_entities(
         [
+            IHCControllerMetadataSensor(runtime, controller_key),
             IHCControllerDiagnosticSensor(
                 runtime,
                 controller_key,
@@ -359,6 +360,33 @@ class IHCWirelessBatterySensor(CoordinatorEntity, SensorEntity):
             ),
             "battery_percentage_is_synthetic": True,
         }
+
+
+class IHCControllerMetadataSensor(CoordinatorEntity, SensorEntity):
+    """Expose the current effect of HCS metadata as a controller diagnostic."""
+
+    _attr_has_entity_name = True
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_name = "HCS Metadata present"
+
+    def __init__(self, runtime: IHCMapRuntimeData, entry_key: str) -> None:
+        """Initialize the metadata status sensor."""
+        super().__init__(runtime.settings_coordinator)
+        self._runtime = runtime
+        self._attr_unique_id = f"ihc_controller_hcs_metadata_{entry_key}"
+        self._attr_device_info = DeviceInfo(
+            identifiers={(DOMAIN, f"controller_{entry_key}")}
+        )
+
+    @property
+    def suggested_object_id(self) -> str:
+        """Use a stable controller-specific object ID."""
+        return self._attr_unique_id
+
+    @property
+    def native_value(self) -> str:
+        """Return whether HCS metadata is absent, detected, or applied."""
+        return self._runtime.hcs_metadata_status
 
 
 class IHCControllerDiagnosticSensor(SensorEntity):
