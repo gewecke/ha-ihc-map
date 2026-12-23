@@ -84,14 +84,29 @@ precedence over HCS metadata.
 - Numeric outputs are sensors, except light-level outputs, which are dimmable
   lights.
 
-Each product light and function-block light-level output has a **Slave light
-group** selector on its device. It lists Home Assistant light groups, with the
-group's area included in the label when available. HA handles each member
-according to its capabilities. Create and manage these groups under **Settings
-→ Devices & services → Helpers**. Dimmable IHC outputs send the current level as
-brightness and turn the group off at zero. Binary product lights send only
-on/off. The IHC output remains the source of truth; changes made directly to the
-group are not sent back to IHC. Each output can be mapped to one group.
+## Slave light groups
+
+A slave light group lets an IHC light output control one or more Home Assistant
+lights through a Home Assistant Light Group. Create and manage the group in
+**Settings → Devices & services → Helpers → Create helper → Group → Light
+group**. Add the lights you want the IHC output to control, then save the group.
+
+On the IHC Mapper device page, choose the group in that output's **Slave light
+group** selector. The list includes HA light groups and shows the group's area
+when available. Each IHC light output can follow one group. Use a group with
+multiple members when one output should control several lights.
+
+The IHC output is the master. When it changes, IHC Mapper updates the selected
+group:
+
+- A dimmable IHC output sends its level as brightness. At level zero, the group
+  turns off; at a nonzero level, it turns on at that brightness.
+- A binary product light sends only on or off.
+
+HA handles group members according to their capabilities. For example, an
+on/off-only member can still turn on when a dimmable group receives a nonzero
+level. Commands made directly to the group are not written back to the IHC
+output.
 
 Wireless product devices expose battery diagnostics. Their battery percentage is
 synthetic because the controller reports normal/low status rather than a
