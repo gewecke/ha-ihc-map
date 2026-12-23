@@ -554,6 +554,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     function_block_light_targets = _valid_function_block_light_targets(
         project,
         entry.options.get(CONF_FUNCTION_BLOCK_LIGHT_TARGETS, {}),
+        function_block_light_outputs,
     )
     entry.runtime_data = IHCMapRuntimeData(
         controller,
@@ -784,7 +785,9 @@ def _valid_role_overrides(
 
 
 def _valid_function_block_light_targets(
-    project: IHCRunningProject, stored: object
+    project: IHCRunningProject,
+    stored: object,
+    selected_light_outputs: set[int],
 ) -> dict[int, str]:
     """Keep light links for current product and function-block light outputs."""
     if not isinstance(stored, dict):
@@ -798,6 +801,7 @@ def _valid_function_block_light_targets(
         if resource.direction == "outputs"
         and resource.resource_type == "resource_light_level"
     }
+    valid_sources.update(selected_light_outputs)
     valid_sources.update(
         output.id
         for location in project.locations
