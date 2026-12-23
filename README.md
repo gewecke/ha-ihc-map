@@ -84,6 +84,30 @@ precedence over HCS metadata.
 - Numeric outputs are sensors, except light-level outputs, which are dimmable
   lights.
 
+
+## House Control Studio metadata
+
+IHC Mapper can use analysis metadata provided by [House Control Studio
+(HCS)](https://gewecke.studio/hcs) when that metadata is present in the
+controller's running project. It helps Mapper interpret IHC resources whose
+purpose cannot be determined from the raw datatype alone.
+
+HCS metadata can specify:
+
+- Whether a function-block Boolean resource represents a **State** or a
+  **Pulse**. When valid metadata is present, it takes precedence over Mapper's
+  link-based inference.
+- A function-block resource's role based on the current value of a project
+  setting. Mapper updates the role when that setting changes.
+- Whether supported product outputs should be represented as lights or
+  switches. A local IHC Mapper preference takes precedence over the HCS
+  preference.
+
+HCS metadata is optional. If it is missing or unusable, Mapper silently uses
+its normal project parsing and inference rules. HCS supplies interpretation
+metadata; IHC Mapper still connects to the controller and creates and updates
+the Home Assistant entities.
+
 ## Slave light groups
 
 A slave group lets an IHC light or plug output control one or more Home
