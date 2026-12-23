@@ -162,7 +162,7 @@ class IHCFunctionBlockSlaveLightSelect(CoordinatorEntity, SelectEntity):
         self._entry = entry
         self._resource = resource
         self._attr_unique_id = f"ihc_output_light_slave_{resource.id}"
-        self._attr_name = f"Slave light for {resource.name}"
+        self._attr_name = f"Slave light group for {resource.name}"
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, f"ihc_functionblock_{element_id}")}
         )
@@ -175,32 +175,25 @@ class IHCFunctionBlockSlaveLightSelect(CoordinatorEntity, SelectEntity):
         return self._attr_unique_id
 
     def _target_labels(self) -> dict[str, str]:
-        """Return selectable brightness lights as label to entity ID."""
-        states = [
-            state
-            for state in self.hass.states.async_all("light")
-            if _supports_brightness(state.attributes.get("supported_color_modes"))
-        ]
+        """Return brightness-capable HA light groups as label to entity ID."""
         registry = er.async_get(self.hass)
-        function_block_light_ids = {
-            f"ihc_output_{resource.id}"
-            for location in self._runtime.project.locations
-            for element in location.elements
-            if element.kind == "function_block"
-            for resource in element.function_block_resources
-            if resource.direction == "outputs"
-            and resource.resource_type == "resource_light_level"
-        }
+        area_registry = self.hass.data.get("area_registry")
         candidates: list[tuple[str, str]] = []
-        for state in states:
-            registry_entry = registry.async_get(state.entity_id)
-            if (
-                registry_entry is not None
-                and registry_entry.platform == DOMAIN
-                and registry_entry.unique_id in function_block_light_ids
+        for state in self.hass.states.async_all("light"):
+            if not _supports_brightness(
+                state.attributes.get("supported_color_modes")
             ):
                 continue
-            candidates.append((state.name or state.entity_id, state.entity_id))
+            registry_entry = registry.async_get(state.entity_id)
+            if registry_entry is None or registry_entry.platform != "group":
+                continue
+
+            label = state.name or state.entity_id
+            if registry_entry.area_id is not None and area_registry is not None:
+                area = area_registry.async_get_area(registry_entry.area_id)
+                if area is not None:
+                    label = f"{label} — {area.name}"
+            candidates.append((label, state.entity_id))
 
         counts: dict[str, int] = {}
         for label, _ in candidates:
@@ -209,27 +202,29 @@ class IHCFunctionBlockSlaveLightSelect(CoordinatorEntity, SelectEntity):
         labels = {
             (
                 f"{label} ({entity_id})"
-                if counts[label] > 1 or label == "No slave light"
+                if counts[label] > 1 or label == "No slave light group"
                 else label
             ): entity_id
-            for label, entity_id in sorted(candidates, key=lambda item: item[0].casefold())
+            for label, entity_id in sorted(
+                candidates, key=lambda item: item[0].casefold()
+            )
         }
         selected = self._runtime.function_block_light_targets.get(self._resource.id)
         if selected is not None and selected not in labels.values():
-            labels[f"Unavailable light ({selected})"] = selected
+            labels[f"Unavailable light group ({selected})"] = selected
         return labels
 
     @property
     def options(self) -> list[str]:
-        """List None plus currently available brightness-capable HA lights."""
-        return ["No slave light", *self._target_labels()]
+        """List None plus brightness-capable HA light groups."""
+        return ["No slave light group", *self._target_labels()]
 
     @property
     def current_option(self) -> str:
         """Return the chosen light's label, or the unlinked option."""
         target = self._runtime.function_block_light_targets.get(self._resource.id)
         if target is None:
-            return "No slave light"
+            return "No slave light group"
         return next(
             (
                 label
@@ -303,7 +298,7 @@ class IHCFunctionBlockSlaveLightSelect(CoordinatorEntity, SelectEntity):
         else:
             target = self._target_labels().get(option)
             if target is None:
-                raise HomeAssistantError("Unknown HA slave light")
+                raise HomeAssistantError("Unknown HA slave light group")
 
         mappings = dict(self._runtime.function_block_light_targets)
         if target is None:
