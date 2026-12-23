@@ -37,6 +37,7 @@ def hidden_function_block_entity_unique_ids(
                 hidden.add(f"{prefix}{resource.id}")
     return hidden
 
+
 def keypress_button_unique_ids(
     project: IHCRunningProject, metadata_roles: dict[int, str]
 ) -> set[str]:
