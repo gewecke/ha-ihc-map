@@ -24,6 +24,7 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from . import IHCMapRuntimeData
 from .const import DOMAIN
 from .controller import IHCFunctionBlockResource, IHCFunctionBlockSetting
+from .coordinator import publish_runtime_value
 from .fb_settings import (
     DURATION_TYPES,
     INTEGER_TYPES as SETTING_INTEGER_TYPES,
@@ -150,7 +151,7 @@ class IHCFunctionBlockInputNumber(CoordinatorEntity, NumberEntity):
             raise HomeAssistantError(
                 f"Unable to set IHC function-block input {self._resource.id}"
             )
-        await self.coordinator.async_request_refresh()
+        publish_runtime_value(self.coordinator, self._resource.id, value_to_set)
 
 
 class IHCFunctionBlockSettingNumber(CoordinatorEntity, NumberEntity):
