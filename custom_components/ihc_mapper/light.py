@@ -17,6 +17,7 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from . import IHCMapRuntimeData
 from .const import DOMAIN
 from .controller import IHCFunctionBlockResource, IHCOutput
+from .coordinator import publish_runtime_value
 from .visibility import function_block_resource_hidden_by_default
 
 
@@ -179,7 +180,7 @@ class IHCProductDimmingLight(CoordinatorEntity, LightEntity, RestoreEntity):
             raise HomeAssistantError(
                 f"Unable to set IHC light level {self._output.id}"
             )
-        await self.coordinator.async_request_refresh()
+        publish_runtime_value(self.coordinator, self._output.id, value)
 
     async def async_turn_off(self, **kwargs: Any) -> None:
         """Set the output to zero while retaining its current brightness."""
@@ -193,7 +194,7 @@ class IHCProductDimmingLight(CoordinatorEntity, LightEntity, RestoreEntity):
             raise HomeAssistantError(
                 f"Unable to turn off IHC light level {self._output.id}"
             )
-        await self.coordinator.async_request_refresh()
+        publish_runtime_value(self.coordinator, self._resource.id, 0)
 
 
 class IHCFunctionBlockDimmingLight(CoordinatorEntity, LightEntity, RestoreEntity):
@@ -292,7 +293,7 @@ class IHCFunctionBlockDimmingLight(CoordinatorEntity, LightEntity, RestoreEntity
             raise HomeAssistantError(
                 f"Unable to set IHC function-block light level {self._resource.id}"
             )
-        await self.coordinator.async_request_refresh()
+        publish_runtime_value(self.coordinator, self._output.id, value)
 
     async def async_turn_off(self, **kwargs: Any) -> None:
         """Set the light level to zero while retaining its current brightness."""
@@ -308,7 +309,7 @@ class IHCFunctionBlockDimmingLight(CoordinatorEntity, LightEntity, RestoreEntity
             raise HomeAssistantError(
                 f"Unable to turn off IHC function-block light {self._resource.id}"
             )
-        await self.coordinator.async_request_refresh()
+        publish_runtime_value(self.coordinator, self._resource.id, 0)
 
 class IHCProductBinaryLight(CoordinatorEntity, LightEntity):
     """A Boolean output on a product classified as a light."""
@@ -360,7 +361,7 @@ class IHCProductBinaryLight(CoordinatorEntity, LightEntity):
             raise HomeAssistantError(
                 f"Unable to turn on IHC light output {self._output.id}"
             )
-        await self.coordinator.async_request_refresh()
+        publish_runtime_value(self.coordinator, self._output.id, True)
 
     async def async_turn_off(self, **kwargs: Any) -> None:
         """Turn off the light output."""
@@ -371,4 +372,4 @@ class IHCProductBinaryLight(CoordinatorEntity, LightEntity):
             raise HomeAssistantError(
                 f"Unable to turn off IHC light output {self._output.id}"
             )
-        await self.coordinator.async_request_refresh()
+        publish_runtime_value(self.coordinator, self._output.id, False)
