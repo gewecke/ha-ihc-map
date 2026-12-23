@@ -162,12 +162,13 @@ runtime representations and value options need explicit handling.
 - Add a setup option to configure wall plug products to appear as lights.
 - Add setup options to control the default visibility rules for function-block
   inputs and outputs.
+- Consider a configuration option to make product keypress buttons visible.
 - Keep the rule-based default visibility topic open for additional rules.
-  Current defaults: button and doorbell event entities are hidden; button
-  controls and other entities are visible unless a function-block input is
-  connected exclusively to function-block outputs or a function-block output
-  is connected exclusively to function-block inputs, in which cases those
-  entities are hidden.
+  Current defaults: button and doorbell event entities and all product and
+  function-block keypress button controls are hidden. Other entities are
+  visible unless a function-block input is connected exclusively to
+  function-block outputs or a function-block output is connected exclusively
+  to function-block inputs, in which cases those entities are hidden.
 - The `ihc_mapper.apply_visibility_rules` developer action reapplies current
   defaults to existing IHC Mapper entities. It changes visibility only and
   intentionally overrides manual visibility choices for those entities.
