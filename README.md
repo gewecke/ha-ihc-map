@@ -148,10 +148,11 @@ A slave group lets an IHC light or plug output control one or more Home
 Assistant entities. Create and manage groups in **Settings → Devices & services
 → Helpers → Create helper → Group**:
 
-- Use a **Light Group** for IHC light outputs. For plug outputs, you can use a
-  Light Group if you want the plug to control lights.
-- Use a **Switch Group** for IHC plug outputs when the targets are switches,
-  such as smart plugs.
+- Use a **Light Group** for IHC light outputs when brightness should be
+  forwarded, or for plug outputs that should control lights.
+- Use a **Switch Group** when the targets are switches, such as smart plugs,
+  and only on/off control is needed. Light outputs can also use Switch Groups,
+  but they do not forward brightness to them.
 
 On the IHC Mapper device page, choose the group in that output's **Slave group**
 selector. Light and plug outputs list both light groups and switch groups.
