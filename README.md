@@ -36,10 +36,11 @@ restart Home Assistant.
 ## Set up
 
 1. Add **IHC Mapper** from **Settings → Devices & services → Add integration**.
-2. Enter the controller hostname or IP address, username, and password.
-   Bare hostnames and IP addresses use `http://` automatically. You can enter
-   an explicit `http://` or `https://` URL when needed; an optional port can
-   follow the hostname.
+2. Enter the controller hostname or IP address and credentials. The
+   username and password start as `admin`; replace them if your controller
+   uses different credentials. Bare hostnames and IP addresses use `http://`
+   automatically. You can enter an explicit `http://` or `https://` URL when
+   needed; an optional port can follow the hostname.
 3. Review the discovered IHC locations and map them to Home Assistant areas.
    Locations whose names match existing area names are preselected.
 
