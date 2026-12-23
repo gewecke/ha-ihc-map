@@ -123,12 +123,41 @@ class IHCMapRuntimeData:
         """Run controller writes on a dedicated ordered worker."""
         queued_at = monotonic()
         operation_name = getattr(operation, "__name__", type(operation).__name__)
+        resource_id = next(
+            (
+                value
+                for value in args
+                if isinstance(value, int) and not isinstance(value, bool)
+            ),
+            None,
+        )
+        if resource_id is None:
+            resource_id = next(
+                (
+                    value
+                    for argument in args
+                    if isinstance(
+                        value := getattr(argument, "id", None), int
+                    )
+                    and not isinstance(value, bool)
+                ),
+                None,
+            )
+        target = (
+            f"resource {resource_id}" if resource_id is not None else "resource"
+        )
+        _LOGGER.debug(
+            "Submitting IHC controller write %s for %s",
+            operation_name,
+            target,
+        )
 
         def invoke() -> Any:
             started_at = monotonic()
             _LOGGER.debug(
-                "IHC controller write %s started after %.3f s in the command queue",
+                "IHC controller write %s for %s started after %.3f s in the command queue",
                 operation_name,
+                target,
                 started_at - queued_at,
             )
             try:
@@ -137,8 +166,9 @@ class IHCMapRuntimeData:
                 _LOGGER.exception("IHC controller write %s failed", operation_name)
                 raise
             _LOGGER.debug(
-                "IHC controller write %s completed in %.3f s",
+                "IHC controller write %s for %s completed in %.3f s",
                 operation_name,
+                target,
                 monotonic() - started_at,
             )
             return result
