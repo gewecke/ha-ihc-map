@@ -226,8 +226,11 @@ class IHCOutputSlaveLightGroupSelect(CoordinatorEntity, SelectEntity):
             if allow_switch_groups
             else f"Slave light group for {resource.name}"
         )
+        device_kind = (
+            "functionblock" if element_kind == "function_block" else element_kind
+        )
         self._attr_device_info = DeviceInfo(
-            identifiers={(DOMAIN, f"ihc_{element_kind}_{element_id}")}
+            identifiers={(DOMAIN, f"ihc_{device_kind}_{element_id}")}
         )
         self._last_source_value: int | bool | None = None
         self._target_listener_remove: Callable[[], None] | None = None
