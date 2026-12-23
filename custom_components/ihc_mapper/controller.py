@@ -134,13 +134,13 @@ class IHCRunningProject:
 
 
 def controller_url(host: str) -> str:
-    """Validate a controller URL with an explicit HTTP or HTTPS scheme."""
+    """Normalize a controller host, defaulting bare hosts to HTTP."""
     address = host.strip().rstrip("/")
     if not address:
         raise InvalidControllerHost
 
     if "://" not in address:
-        raise InvalidControllerHost
+        address = f"http://{address}"
     endpoint = address
 
     try:
