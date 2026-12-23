@@ -90,7 +90,7 @@ class IHCProductValve(CoordinatorEntity, ValveEntity):
     async def async_open_valve(self) -> None:
         """Open the valve."""
         value = self._product_identifier == NORMALLY_CLOSED_PRODUCT_ID
-        success = await self.hass.async_add_executor_job(
+        success = await self._runtime.async_controller_write(
             self._runtime.controller.set_runtime_value_bool, self._output.id, value
         )
         if not success:
