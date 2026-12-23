@@ -189,7 +189,7 @@ class IHCFunctionBlockSlaveLightSelect(CoordinatorEntity, SelectEntity):
                 continue
 
             label = state.name or state.entity_id
-            if registry_entry.area_id is not None  :
+            if registry_entry.area_id is not None:
                 area = areas.async_get_area(registry_entry.area_id)
                 if area is not None:
                     label = f"{label} — {area.name}"
