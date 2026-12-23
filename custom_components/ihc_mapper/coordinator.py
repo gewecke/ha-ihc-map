@@ -7,6 +7,7 @@ from datetime import date, datetime, time
 from math import isfinite
 
 from ihcsdk.ihccontroller import IHCController
+from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 
 
 def read_runtime_values(
@@ -31,6 +32,17 @@ def read_runtime_values(
         for resource_id in ids
         if _is_runtime_value(value := controller.get_runtime_value(resource_id))
     }
+
+
+def publish_runtime_value(
+    coordinator: DataUpdateCoordinator[dict[int, bool | int | float | str]],
+    resource_id: int,
+    value: bool | int | float | str,
+) -> None:
+    """Publish a successful HA write without another controller read."""
+    values = dict(coordinator.data or {})
+    values[resource_id] = value
+    coordinator.async_set_updated_data(values)
 
 
 def _normalize_values(values: object) -> dict[int, bool | int | float | str] | None:
