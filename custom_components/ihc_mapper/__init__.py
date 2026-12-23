@@ -714,7 +714,7 @@ def _valid_function_block_light_targets(
         if (
             resource_id in valid_sources
             and isinstance(target, str)
-            and target.startswith("light.")
+            and target.split(".", 1)[0] in {"light", "switch"}
             and len(target.split(".")) == 2
             and target.split(".", 1)[1]
         ):
