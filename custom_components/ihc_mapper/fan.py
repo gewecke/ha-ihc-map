@@ -88,7 +88,7 @@ class IHCProductFan(CoordinatorEntity, FanEntity):
         **kwargs: Any,
     ) -> None:
         """Turn on the fan."""
-        success = await self.hass.async_add_executor_job(
+        success = await self._runtime.async_controller_write(
             self._runtime.controller.set_runtime_value_bool, self._output.id, True
         )
         if not success:
@@ -99,7 +99,7 @@ class IHCProductFan(CoordinatorEntity, FanEntity):
 
     async def async_turn_off(self, **kwargs: Any) -> None:
         """Turn off the fan."""
-        success = await self.hass.async_add_executor_job(
+        success = await self._runtime.async_controller_write(
             self._runtime.controller.set_runtime_value_bool, self._output.id, False
         )
         if not success:

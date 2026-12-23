@@ -2,19 +2,24 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import timedelta
 from math import isfinite
+from time import monotonic
+from typing import Any, Callable
 from urllib.parse import urlsplit
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
-from homeassistant.core import HomeAssistant, ServiceCall
+from homeassistant.core import EVENT_CALL_SERVICE, Event, HomeAssistant, ServiceCall
 from homeassistant.exceptions import ConfigEntryNotReady
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
+from homeassistant.util import dt as dt_util
 from ihcsdk.ihccontroller import IHCController
 
 from .const import (
@@ -50,6 +55,7 @@ from .metadata import (
     has_hcs_metadata,
     referenced_role_settings,
     resolve_project_roles,
+    resolve_function_block_light_outputs,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -86,6 +92,34 @@ PLATFORMS = [
 ]
 
 
+def _log_ihc_light_service_call(event: Event, entity_ids: frozenset[str]) -> None:
+    """Log when HA dispatches a service call to an IHC light."""
+    if event.data.get("domain") != "light":
+        return
+    service = event.data.get("service")
+    if service not in {"turn_on", "turn_off"}:
+        return
+    service_data = event.data.get("service_data", {})
+    target = (
+        service_data.get("entity_id") if isinstance(service_data, dict) else None
+    )
+    if isinstance(target, str):
+        targets = (target,)
+    elif isinstance(target, (list, tuple)):
+        targets = target
+    else:
+        return
+    event_time = dt_util.as_local(event.time_fired).isoformat(timespec="milliseconds")
+    for entity_id in targets:
+        if isinstance(entity_id, str) and entity_id in entity_ids:
+            _LOGGER.debug(
+                "HA light service event fired at %s: %s for %s",
+                event_time,
+                service,
+                entity_id,
+            )
+
+
 @dataclass(slots=True)
 class IHCMapRuntimeData:
     """Connection and project data owned by one config entry."""
@@ -106,9 +140,73 @@ class IHCMapRuntimeData:
     function_block_role_overrides: dict[int, str]
     product_entity_overrides: dict[int, str]
     function_block_light_targets: dict[int, str]
+    function_block_light_outputs: set[int]
+    controller_write_executor: ThreadPoolExecutor
     hcs_metadata_detected: bool = False
     hcs_product_preferences_applied: bool = False
     hcs_function_block_roles: dict[int, str] = field(default_factory=dict)
+
+    async def async_controller_write(
+        self, operation: Callable[..., Any], *args: Any
+    ) -> Any:
+        """Run controller writes on a dedicated ordered worker."""
+        queued_at = monotonic()
+        operation_name = getattr(operation, "__name__", type(operation).__name__)
+        resource_id = next(
+            (
+                value
+                for value in args
+                if isinstance(value, int) and not isinstance(value, bool)
+            ),
+            None,
+        )
+        if resource_id is None:
+            resource_id = next(
+                (
+                    value
+                    for argument in args
+                    if isinstance(
+                        value := getattr(argument, "id", None), int
+                    )
+                    and not isinstance(value, bool)
+                ),
+                None,
+            )
+        target = (
+            f"resource {resource_id}" if resource_id is not None else "resource"
+        )
+        _LOGGER.debug(
+            "Submitting IHC controller write %s for %s",
+            operation_name,
+            target,
+        )
+
+        def invoke() -> Any:
+            started_at = monotonic()
+            _LOGGER.debug(
+                "IHC controller write %s for %s started after %.3f s in the command queue",
+                operation_name,
+                target,
+                started_at - queued_at,
+            )
+            try:
+                result = operation(*args)
+            except Exception:
+                _LOGGER.exception(
+                    "IHC controller write %s for %s failed", operation_name, target
+                )
+                raise
+            _LOGGER.debug(
+                "IHC controller write %s for %s completed in %.3f s",
+                operation_name,
+                target,
+                monotonic() - started_at,
+            )
+            return result
+
+        return await asyncio.get_running_loop().run_in_executor(
+            self.controller_write_executor, invoke
+        )
 
     @property
     def hcs_metadata_status(self) -> str:
@@ -116,9 +214,22 @@ class IHCMapRuntimeData:
         if self.hcs_product_preferences_applied or any(
             resource_id not in self.function_block_role_overrides
             for resource_id in self.hcs_function_block_roles
+        ) or any(
+            self.function_block_role_overrides.get(
+                resource_id, self.function_block_roles.get(resource_id, "state")
+            )
+            != "pulse"
+            for resource_id in self.function_block_light_outputs
         ):
             return "Applied"
         return "Detected" if self.hcs_metadata_detected else "Not present"
+
+    def function_block_output_is_light(self, resource) -> bool:
+        """Resolve HCS-selected binary lights and native light-level outputs."""
+        return resource.resource_type == "resource_light_level" or (
+            resource.id in self.function_block_light_outputs
+            and self.function_block_roles.get(resource.id, "state") != "pulse"
+        )
 
     def product_output_is_light(self, element, output) -> bool:
         """Resolve one output's HA domain without changing native dimmers."""
@@ -531,6 +642,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     )
     function_block_roles = dict(hcs_function_block_roles)
     function_block_roles.update(function_block_role_overrides)
+    function_block_light_outputs = resolve_function_block_light_outputs(
+        project.metadata_xml, project.function_block_xml
+    )
     product_entity_overrides = _valid_product_entity_overrides(
         project,
         entry.options.get(CONF_PRODUCT_ENTITY_OVERRIDES, {}),
@@ -538,6 +652,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     function_block_light_targets = _valid_function_block_light_targets(
         project,
         entry.options.get(CONF_FUNCTION_BLOCK_LIGHT_TARGETS, {}),
+        function_block_light_outputs,
     )
     entry.runtime_data = IHCMapRuntimeData(
         controller,
@@ -554,6 +669,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         function_block_role_overrides,
         product_entity_overrides,
         function_block_light_targets,
+        function_block_light_outputs,
+        ThreadPoolExecutor(max_workers=1, thread_name_prefix="ihc-command"),
         hcs_metadata_detected=(
             project.metadata_xml is not None
             and has_hcs_metadata(project.metadata_xml)
@@ -599,6 +716,20 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     entry.async_on_unload(settings_coordinator.async_add_listener(async_check_metadata_roles))
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    light_entity_ids = frozenset(
+        entity.entity_id
+        for entity in er.async_entries_for_config_entry(
+            er.async_get(hass), entry.entry_id
+        )
+        if entity.domain == "light"
+    )
+    if light_entity_ids:
+        entry.async_on_unload(
+            hass.bus.async_listen(
+                EVENT_CALL_SERVICE,
+                lambda event: _log_ihc_light_service_call(event, light_entity_ids),
+            )
+        )
     _remove_orphaned_function_block_devices(hass, entry, device_registry)
 
     def input_changed(resource_id: int, value: object) -> None:
@@ -696,6 +827,9 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Close the config entry's controller session."""
     if not await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
         return False
+    await hass.async_add_executor_job(
+        entry.runtime_data.controller_write_executor.shutdown, True
+    )
     await hass.async_add_executor_job(entry.runtime_data.controller.disconnect, 5)
     return True
 
@@ -767,7 +901,9 @@ def _valid_role_overrides(
 
 
 def _valid_function_block_light_targets(
-    project: IHCRunningProject, stored: object
+    project: IHCRunningProject,
+    stored: object,
+    selected_light_outputs: set[int],
 ) -> dict[int, str]:
     """Keep light links for current product and function-block light outputs."""
     if not isinstance(stored, dict):
@@ -781,6 +917,7 @@ def _valid_function_block_light_targets(
         if resource.direction == "outputs"
         and resource.resource_type == "resource_light_level"
     }
+    valid_sources.update(selected_light_outputs)
     valid_sources.update(
         output.id
         for location in project.locations

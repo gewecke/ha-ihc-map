@@ -488,6 +488,50 @@ def product_entity_type(note: str | None, *, eligible: bool) -> str | None:
     return entity_type if entity_type in {"switch", "light"} else None
 
 
+
+def resolve_function_block_light_outputs(
+    project: ElementTree.Element | None,
+    block_nodes: Mapping[int, ElementTree.Element],
+) -> set[int]:
+    """Return output IDs explicitly selected as function-block lights by HCS."""
+    if project is None:
+        return set()
+
+    result: set[int] = set()
+    for block in block_nodes.values():
+        try:
+            metadata = integration_metadata(block.get("note"))
+            if metadata is None:
+                continue
+            preference = metadata.get("ihcMapper")
+            if not isinstance(preference, dict) or preference.get("entityType") != "light":
+                continue
+
+            origin = preference.get("origin")
+            if origin not in {"user", "automatic"}:
+                continue
+            if origin == "automatic" and metadata.get("roleBasis") != role_basis(
+                project, block
+            ):
+                continue
+
+            target = _normal_id(preference.get("outputResource"))
+            outputs = block.find("outputs")
+            if outputs is None:
+                continue
+            direct_outputs = {
+                _normal_id(node.get("id"))
+                for node in outputs
+                if node.tag in {"resource_output", "resource_flag", "resource_light_level"}
+                and node.get("id")
+            }
+            if target in direct_outputs:
+                result.add(int(target[3:], 16))
+        except (ValueError, TypeError, json.JSONDecodeError):
+            continue
+    return result
+
+
 def resolve_project_roles(
     project_root: ElementTree.Element | None,
     block_nodes: Mapping[int, ElementTree.Element],

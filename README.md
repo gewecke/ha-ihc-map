@@ -22,8 +22,8 @@ Depending on the product, outputs can become lights, outlet switches, sirens,
 valves, fans, or generic switches. Product inputs can provide press and release
 events and momentary controls, while sensor inputs expose their supported
 readings. Function-block resources are mapped from their datatype and
-direction, with project links and HCS metadata used to interpret roles where
-needed.
+direction, with project links and HCS metadata used to interpret roles and
+light outputs where needed.
 
 [House Control Studio (HCS)](https://gewecke.studio/hcs) performs advanced
 analysis of IHC projects and supplies key metadata to the controller. IHC Mapper
@@ -95,10 +95,12 @@ precedence over HCS metadata.
 
 - Boolean inputs are switches or momentary button controls. Pulse inputs also
   provide press and release events.
-- Boolean outputs are binary sensors for State roles, or press and release
-  events for Pulse roles.
-- Numeric outputs are sensors, except light-level outputs, which are dimmable
-  lights.
+- Boolean State outputs are read/write switches. If HCS selects one as
+  a light output, it is a read/write on/off light instead.
+- Boolean Pulse outputs are exposed as press and release events. Mapper does
+  not offer Pulse outputs as writable controls.
+- Numeric outputs are sensors, except light-level outputs, which are read/write
+  dimmable lights.
 
 
 ## House Control Studio metadata
@@ -129,6 +131,9 @@ HCS metadata can specify:
 - Whether supported product outputs should be represented as lights or
   switches. A local IHC Mapper preference takes precedence over the HCS
   preference.
+- Whether a function-block output should be represented as a light. Boolean
+  State outputs become on/off lights, and light-level outputs remain dimmable
+  lights. Pulse outputs remain events.
 
 HCS metadata is optional. If it is missing or unusable, Mapper silently uses
 its normal project parsing and inference rules. HCS supplies interpretation
@@ -138,8 +143,8 @@ the Home Assistant entities.
 The controller device includes an **HCS Metadata present** diagnostic. It
 reports **Not present** when no HCS metadata marker is found, **Detected** when
 metadata is present but no interpretation currently uses it, and **Applied**
-when at least one HCS function-block role or product preference is currently
-used. A local Mapper override takes precedence and does not count as an HCS
+when at least one HCS function-block role or light selection, or product
+preference, is currently used. A local Mapper override takes precedence and does not count as an HCS
 preference being applied.
 
 ## Slave light groups
@@ -148,23 +153,25 @@ A slave group lets an IHC light or plug output control one or more Home
 Assistant entities. Create and manage groups in **Settings → Devices & services
 → Helpers → Create helper → Group**:
 
-- Use a **Light Group** for IHC light outputs. For plug outputs, you can use a
-  Light Group if you want the plug to control lights.
-- Use a **Switch Group** for IHC plug outputs when the targets are switches,
-  such as smart plugs.
+- Use a **Light Group** for IHC light outputs when brightness should be
+  forwarded, or for plug outputs that should control lights.
+- Use a **Switch Group** when the targets are switches, such as smart plugs,
+  and only on/off control is needed. Light outputs can also use Switch Groups,
+  but they do not forward brightness to them.
 
 On the IHC Mapper device page, choose the group in that output's **Slave group**
-selector. Plug outputs list both light and switch groups; other light outputs
-list light groups only. Group areas are included in labels when available. Each
-IHC output can follow one group. Put multiple members in the HA group when one
-IHC output should control several targets.
+selector. Light and plug outputs list both light groups and switch groups.
+Group areas are included in labels when available. Each IHC output can follow
+one group. Put multiple members in the HA group when one IHC output should
+control several targets.
 
 The IHC output is the master. When it changes, IHC Mapper updates the selected
 group:
 
-- A dimmable IHC output sends its level as brightness. At level zero, the group
-  turns off; at a nonzero level, it turns on at that brightness.
-- Binary product lights and plug outputs send only on or off.
+- A dimmable IHC output sends brightness to a Light Group. At level zero, the
+  group turns off; at a nonzero level, it turns on at that brightness.
+- All outputs send only on or off to a Switch Group. Binary product lights and
+  plug outputs also send only on or off to Light Groups.
 
 HA handles group members according to their capabilities. For example, an
 on/off-only member can still turn on when a dimmable group receives a nonzero
