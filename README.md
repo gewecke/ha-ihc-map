@@ -119,6 +119,13 @@ its normal project parsing and inference rules. HCS supplies interpretation
 metadata; IHC Mapper still connects to the controller and creates and updates
 the Home Assistant entities.
 
+The controller device includes an **HCS Metadata present** diagnostic. It
+reports **Not present** when no HCS metadata marker is found, **Detected** when
+metadata is present but no interpretation currently uses it, and **Applied**
+when at least one HCS function-block role or product preference is currently
+used. A local Mapper override takes precedence and does not count as an HCS
+preference being applied.
+
 ## Slave light groups
 
 A slave group lets an IHC light or plug output control one or more Home
