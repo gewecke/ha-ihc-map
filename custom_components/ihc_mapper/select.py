@@ -91,6 +91,7 @@ async def async_setup_entry(
             element.id,
             output,
             is_dimmable=False,
+            allow_switch_groups=True,
         )
         for location in runtime.project.locations
         for element in location.elements
@@ -207,15 +208,24 @@ class IHCOutputSlaveLightGroupSelect(CoordinatorEntity, SelectEntity):
         resource: IHCOutput | IHCFunctionBlockResource,
         *,
         is_dimmable: bool,
+        allow_switch_groups: bool = False,
     ) -> None:
-        """Create a device-scoped target selector for one IHC light output."""
+        """Create a device-scoped target selector for one IHC output."""
         super().__init__(runtime.output_coordinator)
         self._runtime = runtime
         self._entry = entry
         self._resource = resource
         self._is_dimmable = is_dimmable
+        self._allow_switch_groups = allow_switch_groups
+        self._none_option = (
+            "No slave group" if allow_switch_groups else "No slave light group"
+        )
         self._attr_unique_id = f"ihc_output_light_slave_{resource.id}"
-        self._attr_name = f"Slave light group for {resource.name}"
+        self._attr_name = (
+            f"Slave group for {resource.name}"
+            if allow_switch_groups
+            else f"Slave light group for {resource.name}"
+        )
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, f"ihc_{element_kind}_{element_id}")}
         )
@@ -232,18 +242,20 @@ class IHCOutputSlaveLightGroupSelect(CoordinatorEntity, SelectEntity):
         registry = er.async_get(self.hass)
         areas = area_registry.async_get(self.hass)
         candidates: list[tuple[str, str]] = []
-        for state in self.hass.states.async_all("light"):
-            members = state.attributes.get(ATTR_ENTITY_ID)
-            if not _is_light_group_members(members):
-                continue
+        target_domains = ("light", "switch") if self._allow_switch_groups else ("light",)
+        for domain in target_domains:
+            for state in self.hass.states.async_all(domain):
+                members = state.attributes.get(ATTR_ENTITY_ID)
+                if not _is_group_members(members, domain):
+                    continue
 
-            label = state.name or state.entity_id
-            registry_entry = registry.async_get(state.entity_id)
-            if registry_entry is not None and registry_entry.area_id is not None:
-                area = areas.async_get_area(registry_entry.area_id)
-                if area is not None:
-                    label = f"{label} — {area.name}"
-            candidates.append((label, state.entity_id))
+                label = state.name or state.entity_id
+                registry_entry = registry.async_get(state.entity_id)
+                if registry_entry is not None and registry_entry.area_id is not None:
+                    area = areas.async_get_area(registry_entry.area_id)
+                    if area is not None:
+                        label = f"{label} — {area.name}"
+                candidates.append((label, state.entity_id))
 
         counts: dict[str, int] = {}
         for label, _ in candidates:
@@ -252,7 +264,7 @@ class IHCOutputSlaveLightGroupSelect(CoordinatorEntity, SelectEntity):
         labels = {
             (
                 f"{label} ({entity_id})"
-                if counts[label] > 1 or label == "No slave light group"
+                if counts[label] > 1 or label == self._none_option
                 else label
             ): entity_id
             for label, entity_id in sorted(
@@ -261,20 +273,20 @@ class IHCOutputSlaveLightGroupSelect(CoordinatorEntity, SelectEntity):
         }
         selected = self._runtime.function_block_light_targets.get(self._resource.id)
         if selected is not None and selected not in labels.values():
-            labels[f"Unavailable light group ({selected})"] = selected
+            labels[f"Unavailable group ({selected})"] = selected
         return labels
 
     @property
     def options(self) -> list[str]:
         """List None plus available HA light groups."""
-        return ["No slave light group", *self._target_labels()]
+        return [self._none_option, *self._target_labels()]
 
     @property
     def current_option(self) -> str:
         """Return the chosen light group's label, or the unlinked option."""
         target = self._runtime.function_block_light_targets.get(self._resource.id)
         if target is None:
-            return "No slave light group"
+            return self._none_option
         return next(
             (
                 label
@@ -358,12 +370,12 @@ class IHCOutputSlaveLightGroupSelect(CoordinatorEntity, SelectEntity):
 
     async def async_select_option(self, option: str) -> None:
         """Save the selected group and immediately apply the current IHC state."""
-        if option == "No slave light group":
+        if option == self._none_option:
             target = None
         else:
             target = self._target_labels().get(option)
             if target is None:
-                raise HomeAssistantError("Unknown HA slave light group")
+                raise HomeAssistantError("Unknown HA slave group")
 
         mappings = dict(self._runtime.function_block_light_targets)
         if target is None:
@@ -428,22 +440,23 @@ class IHCOutputSlaveLightGroupSelect(CoordinatorEntity, SelectEntity):
         if bool(source_value) == (state.state == "on"):
             return
         service = "turn_on" if source_value else "turn_off"
+        target_domain = target.split(".", 1)[0]
         await self.hass.services.async_call(
-            "light",
+            target_domain,
             service,
             {ATTR_ENTITY_ID: target},
             blocking=False,
         )
 
 
-def _is_light_group_members(members: object) -> bool:
-    """Check that the entity's group member list contains only light entities."""
+def _is_group_members(members: object, domain: str) -> bool:
+    """Check that a group has a non-empty list of members from one domain."""
     return (
         isinstance(members, (list, tuple))
         and bool(members)
         and all(
             isinstance(entity_id, str)
-            and entity_id.startswith("light.")
+            and entity_id.startswith(f"{domain}.")
             and len(entity_id.split(".")) == 2
             and bool(entity_id.split(".", 1)[1])
             for entity_id in members
