@@ -50,6 +50,7 @@ from .metadata import (
     has_hcs_metadata,
     referenced_role_settings,
     resolve_project_roles,
+    resolve_function_block_light_outputs,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -106,6 +107,7 @@ class IHCMapRuntimeData:
     function_block_role_overrides: dict[int, str]
     product_entity_overrides: dict[int, str]
     function_block_light_targets: dict[int, str]
+    function_block_light_outputs: set[int]
     hcs_metadata_detected: bool = False
     hcs_product_preferences_applied: bool = False
     hcs_function_block_roles: dict[int, str] = field(default_factory=dict)
@@ -116,9 +118,20 @@ class IHCMapRuntimeData:
         if self.hcs_product_preferences_applied or any(
             resource_id not in self.function_block_role_overrides
             for resource_id in self.hcs_function_block_roles
+        ) or any(
+            resource_id not in self.function_block_role_overrides
+            and self.function_block_roles.get(resource_id, "state") != "pulse"
+            for resource_id in self.function_block_light_outputs
         ):
             return "Applied"
         return "Detected" if self.hcs_metadata_detected else "Not present"
+
+    def function_block_output_is_light(self, resource) -> bool:
+        """Resolve HCS-selected binary lights and native light-level outputs."""
+        return resource.resource_type == "resource_light_level" or (
+            resource.id in self.function_block_light_outputs
+            and self.function_block_roles.get(resource.id, "state") != "pulse"
+        )
 
     def product_output_is_light(self, element, output) -> bool:
         """Resolve one output's HA domain without changing native dimmers."""
@@ -531,6 +544,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     )
     function_block_roles = dict(hcs_function_block_roles)
     function_block_roles.update(function_block_role_overrides)
+    function_block_light_outputs = resolve_function_block_light_outputs(
+        project.metadata_xml, project.function_block_xml
+    )
     product_entity_overrides = _valid_product_entity_overrides(
         project,
         entry.options.get(CONF_PRODUCT_ENTITY_OVERRIDES, {}),
@@ -554,6 +570,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         function_block_role_overrides,
         product_entity_overrides,
         function_block_light_targets,
+        function_block_light_outputs,
         hcs_metadata_detected=(
             project.metadata_xml is not None
             and has_hcs_metadata(project.metadata_xml)
