@@ -152,6 +152,9 @@ runtime representations and value options need explicit handling.
 
 - Add support for the HCS `s0_device` element type (`_0x2313`) and decide how
   its power and energy readings should be exposed as Home Assistant sensors.
+- Investigate intermittent delays in Home Assistant UI commands. The delay has
+  been verified before the light service call reaches IHC Mapper; its handler,
+  write queue, and controller request respond promptly. The cause remains open.
 - Consider a configuration option for unlinked Boolean function-block inputs,
   which currently act as momentary keypress buttons.
 - Review product `_0x2207` (D/A converter with binary output) and decide whether
