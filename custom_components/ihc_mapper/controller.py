@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from ipaddress import IPv6Address
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 from urllib.parse import urlsplit
@@ -140,6 +141,13 @@ def controller_url(host: str) -> str:
         raise InvalidControllerHost
 
     if "://" not in address:
+        if address.count(":") > 1 and not address.startswith("["):
+            try:
+                IPv6Address(address)
+            except ValueError:
+                pass
+            else:
+                address = f"[{address}]"
         address = f"http://{address}"
     endpoint = address
 
