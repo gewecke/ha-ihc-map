@@ -175,15 +175,11 @@ class IHCFunctionBlockSlaveLightSelect(CoordinatorEntity, SelectEntity):
         return self._attr_unique_id
 
     def _target_labels(self) -> dict[str, str]:
-        """Return brightness-capable HA light groups as label to entity ID."""
+        """Return HA light groups as label to entity ID."""
         registry = er.async_get(self.hass)
         areas = area_registry.async_get(self.hass)
         candidates: list[tuple[str, str]] = []
         for state in self.hass.states.async_all("light"):
-            if not _supports_brightness(
-                state.attributes.get("supported_color_modes")
-            ):
-                continue
             members = state.attributes.get(ATTR_ENTITY_ID)
             if not _is_light_group_members(members):
                 continue
@@ -217,7 +213,7 @@ class IHCFunctionBlockSlaveLightSelect(CoordinatorEntity, SelectEntity):
 
     @property
     def options(self) -> list[str]:
-        """List None plus brightness-capable HA light groups."""
+        """List None plus available HA light groups."""
         return ["No slave light group", *self._target_labels()]
 
     @property
@@ -369,16 +365,6 @@ def _is_light_group_members(members: object) -> bool:
             and bool(entity_id.split(".", 1)[1])
             for entity_id in members
         )
-    )
-
-
-def _supports_brightness(color_modes: object) -> bool:
-    """Check that a HA light supports a mode with brightness."""
-    if not isinstance(color_modes, (list, set, tuple, frozenset)):
-        return False
-    return any(
-        mode not in {ColorMode.ONOFF, ColorMode.UNKNOWN}
-        for mode in color_modes
     )
 
 
