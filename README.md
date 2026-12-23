@@ -85,9 +85,8 @@ precedence over HCS metadata.
   lights.
 
 Each function-block light-level output also has a **Slave light group**
-selector on its function-block device. It lists brightness-capable Home
-Assistant light groups, with the group's area included in the label when
-available. Create and manage these groups under **Settings → Devices & services
+selector on its function-block device. It lists Home Assistant light groups, with the group's area included in the
+label when available. HA handles each member according to its capabilities. Create and manage these groups under **Settings → Devices & services
 → Helpers**. The selected group follows the IHC level: zero turns it off, and a
 nonzero level sets its brightness. The IHC output remains the source of truth;
 changes made directly to the group are not sent back to IHC. Each output can be
