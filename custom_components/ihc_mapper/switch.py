@@ -26,6 +26,7 @@ from .coordinator import publish_runtime_value
 from .fb_settings import BOOLEAN_TYPES, write_function_block_setting
 from .visibility import (
     function_block_input_is_pulse,
+    function_block_resource_role,
     function_block_resource_hidden_by_default,
 )
 
@@ -86,7 +87,8 @@ async def async_setup_entry(
         for resource in element.function_block_resources
         if resource.direction == "outputs"
         and resource.resource_type in FUNCTION_BLOCK_BOOLEAN_TYPES
-        and not function_block_input_is_pulse(resource, runtime.function_block_roles)
+        and function_block_resource_role(resource, runtime.function_block_roles)
+        != "pulse"
         and not runtime.function_block_output_is_light(resource)
     )
     async_add_entities(
