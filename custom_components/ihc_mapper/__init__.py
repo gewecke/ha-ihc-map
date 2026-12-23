@@ -635,6 +635,22 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             _LOGGER.warning(
                 "Unable to subscribe to HCS role setting resource %s", resource_id
             )
+
+    # add_notify_event(delayed=True) batches registration on the SDK thread.
+    # Ensure every enabled resource is subscribed now, rather than waiting for
+    # an in-flight long poll to finish before the SDK drains newly queued IDs.
+    runtime_notification_ids = output_ids | input_ids | role_setting_ids
+    if runtime_notification_ids:
+        try:
+            notifications_enabled = await hass.async_add_executor_job(
+                controller.client.enable_runtime_notifications,
+                sorted(runtime_notification_ids),
+            )
+        except Exception:  # noqa: BLE001
+            _LOGGER.exception("Unable to enable IHC runtime notifications")
+        else:
+            if not notifications_enabled:
+                _LOGGER.warning("Unable to enable IHC runtime notifications")
     return True
 
 
