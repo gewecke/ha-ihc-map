@@ -86,16 +86,20 @@ precedence over HCS metadata.
 
 ## Slave light groups
 
-A slave light group lets an IHC light output, or an IHC plug output, control
-one or more Home Assistant lights through a Home Assistant Light Group. Create
-and manage the group in
-**Settings → Devices & services → Helpers → Create helper → Group → Light
-group**. Add the lights you want the IHC output to control, then save the group.
+A slave group lets an IHC light or plug output control one or more Home
+Assistant entities. Create and manage groups in **Settings → Devices & services
+→ Helpers → Create helper → Group**:
 
-On the IHC Mapper device page, choose the group in that output's **Slave light
-group** selector. The list includes HA light groups and shows the group's area
-when available. Each IHC light output can follow one group. Use a group with
-multiple members when one output should control several lights.
+- Use a **Light Group** for IHC light outputs. For plug outputs, you can use a
+  Light Group if you want the plug to control lights.
+- Use a **Switch Group** for IHC plug outputs when the targets are switches,
+  such as smart plugs.
+
+On the IHC Mapper device page, choose the group in that output's **Slave group**
+selector. Plug outputs list both light and switch groups; other light outputs
+list light groups only. Group areas are included in labels when available. Each
+IHC output can follow one group. Put multiple members in the HA group when one
+IHC output should control several targets.
 
 The IHC output is the master. When it changes, IHC Mapper updates the selected
 group:
