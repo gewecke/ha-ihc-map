@@ -3,30 +3,29 @@
 IHC Mapper is a Home Assistant custom integration for connecting an LK IHC
 controller and exposing devices and runtime resources from its running project.
 
-A key concept of IHC Mapper is that IHC locations are mapped to Home Assistant 
-areas, which allows all discovered entities to show up in the right place.
+A key concept in IHC Mapper is mapping IHC locations to Home Assistant areas,
+so discovered entities appear in the right place.
 
-All products in the installation are auto-discovered from the controllers' 
-running project file and mapped into Home Assistant devices and entities 
-according to their type. IHC Mapper include a complete IHC product catalogue
-which will create lights, switches, plugs, fans, temperature sensors etc etc.
-Function blocks and their resources are mapped as devices too.
+IHC Mapper automatically discovers all products in the installation from the
+controller's running project and maps them to Home Assistant devices and
+entities according to their type. It includes a complete IHC product catalogue
+to help create the right entities, such as lights, switches, plugs, fans, and
+temperature sensors. Function blocks and their resources are mapped as devices
+too.
 
-Devices are populated with appropriate entities and event handlers in
-accordance with their function. As IHC do not have a concept of boolean states
-versus pulse (they are the same), IHC Mapper implement several strategies to
-determine this.
+Devices are populated with entities and event handlers that match their
+functions. IHC represents both Boolean states and pulses as Boolean resources,
+so IHC Mapper uses several strategies to determine their intended meaning.
 
-The product catalogue ensure wall switches produce key press events, but outputs
-create state switches. This also include adding buttons to simulate keypress
-of eg FUGA wall switches from HA Dashboards (or automations)
-As function block input and output function cannot be determined from the product
-catalogue, source and link based categorisation is used. 
+The product catalogue ensures that wall switches produce keypress events and
+that product outputs create state switches. It also adds buttons to simulate
+keypresses from FUGA wall switches in Home Assistant dashboards and automations.
+Function-block input and output roles cannot always be determined from the
+product catalogue, so Mapper also uses source and link information.
 
-IHC Mapper automatically utilize analysis metadata from [House Conntrol Studio (HCS)](https://gewecke.studio/hcs)
-for more accurate deteremination, as well as certain remaps from HCS, like having
-a wall plug show up as a light in Home Assistant.
-
+IHC Mapper also uses analysis metadata from [House Control Studio
+(HCS)](https://gewecke.studio/hcs) to improve resource classification and apply
+HCS preferences, such as representing a wall plug as a light in Home Assistant.
 ## Install
 
 In HACS, add `https://github.com/gewecke/ha-ihc-map.git` as a custom 
