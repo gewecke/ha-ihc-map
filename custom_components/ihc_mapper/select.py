@@ -17,7 +17,11 @@ from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from . import IHCMapRuntimeData
-from .const import CONF_FUNCTION_BLOCK_LIGHT_TARGETS, DOMAIN
+from .const import (
+    CONF_FUNCTION_BLOCK_LIGHT_TARGETS,
+    DOMAIN,
+    OUTLET_PRODUCT_IDS,
+)
 from .controller import (
     IHCFunctionBlockResource,
     IHCFunctionBlockSetting,
@@ -78,6 +82,23 @@ async def async_setup_entry(
         if output.resource_type
         in {"dataline_output", "airlink_relay", "airlink_dimming"}
         and runtime.product_output_is_light(element, output)
+    )
+    async_add_entities(
+        IHCOutputSlaveLightGroupSelect(
+            runtime,
+            entry,
+            element.kind,
+            element.id,
+            output,
+            is_dimmable=False,
+        )
+        for location in runtime.project.locations
+        for element in location.elements
+        if element.kind == "product"
+        and (element.product_identifier or "").lower() in OUTLET_PRODUCT_IDS
+        for output in element.outputs
+        if output.resource_type in {"dataline_output", "airlink_relay"}
+        and not runtime.product_output_is_light(element, output)
     )
 
 
