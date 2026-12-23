@@ -231,7 +231,7 @@ class IHCFunctionBlockSlaveLightSelect(CoordinatorEntity, SelectEntity):
                 for label, entity_id in self._target_labels().items()
                 if entity_id == target
             ),
-            "No slave light",
+            "No slave light group",
         )
 
     async def async_added_to_hass(self) -> None:
@@ -293,7 +293,7 @@ class IHCFunctionBlockSlaveLightSelect(CoordinatorEntity, SelectEntity):
 
     async def async_select_option(self, option: str) -> None:
         """Save the selected target and immediately apply the current FB level."""
-        if option == "No slave light":
+        if option == "No slave light group":
             target = None
         else:
             target = self._target_labels().get(option)
