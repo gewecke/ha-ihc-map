@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import timedelta
 from math import isfinite
+from time import monotonic
+from typing import Any, Callable
 from urllib.parse import urlsplit
 
 from homeassistant.config_entries import ConfigEntry
@@ -108,9 +112,40 @@ class IHCMapRuntimeData:
     product_entity_overrides: dict[int, str]
     function_block_light_targets: dict[int, str]
     function_block_light_outputs: set[int]
+    controller_write_executor: ThreadPoolExecutor
     hcs_metadata_detected: bool = False
     hcs_product_preferences_applied: bool = False
     hcs_function_block_roles: dict[int, str] = field(default_factory=dict)
+
+    async def async_controller_write(
+        self, operation: Callable[..., Any], *args: Any
+    ) -> Any:
+        """Run controller writes on a dedicated ordered worker."""
+        queued_at = monotonic()
+        operation_name = getattr(operation, "__name__", type(operation).__name__)
+
+        def invoke() -> Any:
+            started_at = monotonic()
+            _LOGGER.debug(
+                "IHC controller write %s started after %.3f s in the command queue",
+                operation_name,
+                started_at - queued_at,
+            )
+            try:
+                result = operation(*args)
+            except Exception:
+                _LOGGER.exception("IHC controller write %s failed", operation_name)
+                raise
+            _LOGGER.debug(
+                "IHC controller write %s completed in %.3f s",
+                operation_name,
+                monotonic() - started_at,
+            )
+            return result
+
+        return await asyncio.get_running_loop().run_in_executor(
+            self.controller_write_executor, invoke
+        )
 
     @property
     def hcs_metadata_status(self) -> str:
@@ -574,6 +609,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         product_entity_overrides,
         function_block_light_targets,
         function_block_light_outputs,
+        ThreadPoolExecutor(max_workers=1, thread_name_prefix="ihc-command"),
         hcs_metadata_detected=(
             project.metadata_xml is not None
             and has_hcs_metadata(project.metadata_xml)
@@ -716,6 +752,9 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Close the config entry's controller session."""
     if not await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
         return False
+    await hass.async_add_executor_job(
+        entry.runtime_data.controller_write_executor.shutdown, True
+    )
     await hass.async_add_executor_job(entry.runtime_data.controller.disconnect, 5)
     return True
 
