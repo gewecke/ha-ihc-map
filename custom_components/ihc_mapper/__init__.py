@@ -163,7 +163,9 @@ class IHCMapRuntimeData:
             try:
                 result = operation(*args)
             except Exception:
-                _LOGGER.exception("IHC controller write %s failed", operation_name)
+                _LOGGER.exception(
+                    "IHC controller write %s for %s failed", operation_name, target
+                )
                 raise
             _LOGGER.debug(
                 "IHC controller write %s for %s completed in %.3f s",
