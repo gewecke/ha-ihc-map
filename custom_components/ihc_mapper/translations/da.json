@@ -1,0 +1,55 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Opret forbindelse til en IHC-controller",
+        "description": "Indtast controllerens værtsnavn eller IP-adresse samt login. Brugernavn og adgangskode er udfyldt med admin som standard. HTTPS krypterer trafikken, men validerer ikke controllerens selvsignerede certifikat.",
+        "data": {
+          "host": "Controllerens værtsnavn eller IP-adresse (valgfri port)",
+          "username": "Brugernavn",
+          "password": "Adgangskode"
+        }
+      },
+      "reconfigure": {
+        "title": "Konfigurer IHC-controller igen",
+        "description": "Opdater controllerens adresse eller login. Lad adgangskoden være tom for at beholde den nuværende.",
+        "data": {
+          "host": "Controllerens værtsnavn, IP-adresse eller URL",
+          "username": "Brugernavn",
+          "password": "Ny adgangskode (valgfri)"
+        }
+      },
+      "map_locations": {
+        "title": "Lokationskortlægning",
+        "description": "IHC-lokation → Tilknyt til et Home Assistant-område. Områder med samme navn er forudvalgt. Gennemgå kortlægningen, før du fortsætter. Du kan lade lokationer stå uden tilknytning. Projektet indeholder {location_count} lokationer."
+      }
+    },
+    "error": {
+      "invalid_host": "Indtast et værtsnavn eller en IP-adresse med valgfri port, eller en gyldig http://- eller https://-URL uden sti.",
+      "invalid_auth": "Controlleren afviste brugernavnet eller adgangskoden.",
+      "invalid_project": "Controlleren returnerede ikke et læsbart projekt med lokationer.",
+      "already_configured": "En anden IHC-controllerkonfiguration bruger allerede denne adresse.",
+      "cannot_connect": "Kunne ikke oprette forbindelse til controlleren eller læse projektet."
+    },
+    "abort": {
+      "already_configured": "Denne controller er allerede konfigureret."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Lokationskortlægning",
+        "description": "## Lokationskortlægning\n\nIHC-lokation → Tilknyt til et Home Assistant-område. Vælg et område for hver lokation, eller lad den stå uden tilknytning. Projektet indeholder {location_count} lokationer."
+      }
+    },
+    "error": {
+      "cannot_connect": "Kunne ikke oprette forbindelse til controlleren eller læse projektet."
+    }
+  },
+  "services": {
+    "apply_visibility_rules": {
+      "name": "Anvend synlighedsregler",
+      "description": "Anvend IHC Mappers aktuelle synlighedsregler igen på alle IHC Mapper-entiteter. Dette tilsidesætter manuelle synlighedsvalg for disse entiteter."
+    }
+  }
+}
