@@ -86,8 +86,9 @@ precedence over HCS metadata.
 
 ## Slave light groups
 
-A slave light group lets an IHC light output control one or more Home Assistant
-lights through a Home Assistant Light Group. Create and manage the group in
+A slave light group lets an IHC light output, or an IHC plug output, control
+one or more Home Assistant lights through a Home Assistant Light Group. Create
+and manage the group in
 **Settings → Devices & services → Helpers → Create helper → Group → Light
 group**. Add the lights you want the IHC output to control, then save the group.
 
@@ -101,7 +102,7 @@ group:
 
 - A dimmable IHC output sends its level as brightness. At level zero, the group
   turns off; at a nonzero level, it turns on at that brightness.
-- A binary product light sends only on or off.
+- Binary product lights and plug outputs send only on or off.
 
 HA handles group members according to their capabilities. For example, an
 on/off-only member can still turn on when a dimmable group receives a nonzero
