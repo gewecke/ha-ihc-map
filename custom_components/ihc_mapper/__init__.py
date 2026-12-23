@@ -49,6 +49,7 @@ from .coordinator import read_runtime_values
 from .visibility import (
     disabled_by_default_entity_unique_ids,
     hidden_function_block_entity_unique_ids,
+    keypress_button_unique_ids,
 )
 from .traffic import IHCControllerTrafficProxy, IHCResourceTraffic
 from .metadata import (
@@ -258,6 +259,9 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
             if isinstance(runtime, IHCMapRuntimeData):
                 hidden_unique_ids_by_entry[config_entry.entry_id] = (
                     hidden_function_block_entity_unique_ids(runtime.project)
+                    | keypress_button_unique_ids(
+                        runtime.project, runtime.function_block_roles
+                    )
                 )
                 disabled_unique_ids_by_entry[config_entry.entry_id] = (
                     disabled_by_default_entity_unique_ids(runtime.project)
