@@ -216,7 +216,7 @@ class IHCProductDimmingLight(CoordinatorEntity, LightEntity, RestoreEntity):
                 value = 100
         if value > 0:
             self._last_non_zero_brightness = ihc_level_to_brightness(value)
-        success = await self.hass.async_add_executor_job(
+        success = await self._runtime.async_controller_write(
             self._runtime.controller.set_runtime_value_int, self._output.id, value
         )
         if not success:
@@ -230,7 +230,7 @@ class IHCProductDimmingLight(CoordinatorEntity, LightEntity, RestoreEntity):
         current_level = _current_ihc_level(self.coordinator.data, self._output.id)
         if current_level is not None and current_level > 0:
             self._last_non_zero_brightness = ihc_level_to_brightness(current_level)
-        success = await self.hass.async_add_executor_job(
+        success = await self._runtime.async_controller_write(
             self._runtime.controller.set_runtime_value_int, self._output.id, 0
         )
         if not success:
@@ -330,7 +330,7 @@ class IHCFunctionBlockDimmingLight(CoordinatorEntity, LightEntity, RestoreEntity
                 value = 100
         if value > 0:
             self._last_non_zero_brightness = ihc_level_to_brightness(value)
-        success = await self.hass.async_add_executor_job(
+        success = await self._runtime.async_controller_write(
             self._runtime.controller.set_runtime_value_int,
             self._resource.id,
             value,
@@ -346,7 +346,7 @@ class IHCFunctionBlockDimmingLight(CoordinatorEntity, LightEntity, RestoreEntity
         current_level = _current_ihc_level(self.coordinator.data, self._resource.id)
         if current_level is not None and current_level > 0:
             self._last_non_zero_brightness = ihc_level_to_brightness(current_level)
-        success = await self.hass.async_add_executor_job(
+        success = await self._runtime.async_controller_write(
             self._runtime.controller.set_runtime_value_int,
             self._resource.id,
             0,
@@ -416,7 +416,7 @@ class IHCFunctionBlockBinaryLight(CoordinatorEntity, LightEntity):
         await self._set_value(False)
 
     async def _set_value(self, value: bool) -> None:
-        success = await self.hass.async_add_executor_job(
+        success = await self._runtime.async_controller_write(
             self._runtime.controller.set_runtime_value_bool,
             self._resource.id,
             value,
@@ -471,7 +471,7 @@ class IHCProductBinaryLight(CoordinatorEntity, LightEntity):
 
     async def async_turn_on(self, **kwargs: Any) -> None:
         """Turn on the light output."""
-        success = await self.hass.async_add_executor_job(
+        success = await self._runtime.async_controller_write(
             self._runtime.controller.set_runtime_value_bool, self._output.id, True
         )
         if not success:
@@ -482,7 +482,7 @@ class IHCProductBinaryLight(CoordinatorEntity, LightEntity):
 
     async def async_turn_off(self, **kwargs: Any) -> None:
         """Turn off the light output."""
-        success = await self.hass.async_add_executor_job(
+        success = await self._runtime.async_controller_write(
             self._runtime.controller.set_runtime_value_bool, self._output.id, False
         )
         if not success:
