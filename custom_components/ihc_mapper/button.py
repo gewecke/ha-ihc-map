@@ -85,7 +85,7 @@ class IHCKeypressButton(ButtonEntity):
 
     async def async_press(self) -> None:
         """Send an IHC momentary pulse in one controller request."""
-        success = await self.hass.async_add_executor_job(
+        success = await self._runtime.async_controller_write(
             self._runtime.controller.cycle_bool_value,
             self._resource_id,
         )
