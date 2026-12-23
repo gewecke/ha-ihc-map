@@ -1,0 +1,55 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Mit einem IHC-Controller verbinden",
+        "description": "Gib den Hostnamen oder die IP-Adresse des Controllers und die Anmeldedaten ein. Benutzername und Passwort sind standardmäßig mit admin vorausgefüllt. HTTPS verschlüsselt den Datenverkehr, überprüft aber nicht das selbstsignierte Zertifikat des Controllers.",
+        "data": {
+          "host": "Controller-Hostname oder IP-Adresse (Port optional)",
+          "username": "Benutzername",
+          "password": "Passwort"
+        }
+      },
+      "reconfigure": {
+        "title": "IHC-Controller neu konfigurieren",
+        "description": "Aktualisiere die Controller-Adresse oder die Anmeldedaten. Lass das Passwort leer, um das aktuelle Passwort beizubehalten.",
+        "data": {
+          "host": "Controller-Hostname, IP-Adresse oder URL",
+          "username": "Benutzername",
+          "password": "Neues Passwort (optional)"
+        }
+      },
+      "map_locations": {
+        "title": "Zuordnung der Standorte",
+        "description": "IHC-Standort → Home-Assistant-Bereich zuordnen. Bereiche mit gleichem Namen werden vorausgewählt. Überprüfe die Zuordnungen vor dem Fortfahren. Standorte können auch ohne Zuordnung bleiben. Das Projekt enthält {location_count} Standorte."
+      }
+    },
+    "error": {
+      "invalid_host": "Gib einen Hostnamen oder eine IP-Adresse mit optionalem Port oder eine gültige http://- oder https://-URL ohne Pfad ein.",
+      "invalid_auth": "Der Controller hat den Benutzernamen oder das Passwort abgelehnt.",
+      "invalid_project": "Der Controller hat kein lesbares Projekt mit Standorten zurückgegeben.",
+      "already_configured": "Ein anderer IHC-Controller-Eintrag verwendet bereits diese Controller-URL.",
+      "cannot_connect": "Verbindung zum Controller oder Lesen des Projekts nicht möglich."
+    },
+    "abort": {
+      "already_configured": "Dieser Controller ist bereits eingerichtet."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Standortzuordnung",
+        "description": "## Standortzuordnung\n\nIHC-Standort → Home-Assistant-Bereich zuordnen. Wähle für jeden Standort einen Bereich aus oder lass ihn ohne Zuordnung. Das Projekt enthält {location_count} Standorte."
+      }
+    },
+    "error": {
+      "cannot_connect": "Verbindung zum Controller oder Lesen des Projekts nicht möglich."
+    }
+  },
+  "services": {
+    "apply_visibility_rules": {
+      "name": "Sichtbarkeitsregeln anwenden",
+      "description": "Wende die aktuellen Sichtbarkeitsregeln von IHC Mapper erneut auf alle IHC-Mapper-Entitäten an. Dadurch werden manuelle Sichtbarkeitseinstellungen für diese Entitäten überschrieben."
+    }
+  }
+}
