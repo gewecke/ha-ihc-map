@@ -22,8 +22,8 @@ Depending on the product, outputs can become lights, outlet switches, sirens,
 valves, fans, or generic switches. Product inputs can provide press and release
 events and momentary controls, while sensor inputs expose their supported
 readings. Function-block resources are mapped from their datatype and
-direction, with project links and HCS metadata used to interpret roles where
-needed.
+direction, with project links and HCS metadata used to interpret roles and
+light outputs where needed.
 
 [House Control Studio (HCS)](https://gewecke.studio/hcs) performs advanced
 analysis of IHC projects and supplies key metadata to the controller. IHC Mapper
@@ -95,10 +95,12 @@ precedence over HCS metadata.
 
 - Boolean inputs are switches or momentary button controls. Pulse inputs also
   provide press and release events.
-- Boolean outputs are binary sensors for State roles, or press and release
-  events for Pulse roles.
-- Numeric outputs are sensors, except light-level outputs, which are dimmable
-  lights.
+- Boolean State outputs are read/write switches. If HCS selects one as
+  a light output, it is a read/write on/off light instead.
+- Boolean Pulse outputs are exposed as press and release events. Mapper does
+  not offer Pulse outputs as writable controls.
+- Numeric outputs are sensors, except light-level outputs, which are read/write
+  dimmable lights.
 
 
 ## House Control Studio metadata
@@ -129,6 +131,9 @@ HCS metadata can specify:
 - Whether supported product outputs should be represented as lights or
   switches. A local IHC Mapper preference takes precedence over the HCS
   preference.
+- Whether a function-block output should be represented as a light. Boolean
+  State outputs become on/off lights, and light-level outputs remain dimmable
+  lights. Pulse outputs remain events.
 
 HCS metadata is optional. If it is missing or unusable, Mapper silently uses
 its normal project parsing and inference rules. HCS supplies interpretation
@@ -138,8 +143,8 @@ the Home Assistant entities.
 The controller device includes an **HCS Metadata present** diagnostic. It
 reports **Not present** when no HCS metadata marker is found, **Detected** when
 metadata is present but no interpretation currently uses it, and **Applied**
-when at least one HCS function-block role or product preference is currently
-used. A local Mapper override takes precedence and does not count as an HCS
+when at least one HCS function-block role or light selection, or product
+preference, is currently used. A local Mapper override takes precedence and does not count as an HCS
 preference being applied.
 
 ## Slave light groups
