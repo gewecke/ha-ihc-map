@@ -3,18 +3,18 @@
     "step": {
       "user": {
         "title": "Connect to an IHC controller",
-        "description": "Enter a complete controller URL beginning with http:// or https://, plus the login. HTTPS encrypts traffic but does not validate the controller's self-signed certificate.",
+        "description": "Enter the controller hostname or IP address and login. The username and password start as admin. HTTPS encrypts traffic but does not validate the controller's self-signed certificate.",
         "data": {
-          "host": "Controller URL (for example, http://192.168.4.11:8080)",
+          "host": "Controller hostname or IP address (optional port)",
           "username": "Username",
           "password": "Password"
         }
       },
       "reconfigure": {
         "title": "Reconfigure IHC Controller",
-        "description": "Update the controller URL or login. Leave the password blank to keep the current password.",
+        "description": "Update the controller address or login. Leave the password blank to keep the current password.",
         "data": {
-          "host": "Controller URL",
+          "host": "Controller hostname, IP address, or URL",
           "username": "Username",
           "password": "New password (optional)"
         }
@@ -25,7 +25,7 @@
       }
     },
     "error": {
-      "invalid_host": "Enter a controller URL beginning with http:// or https://, with an optional port and no URL path.",
+      "invalid_host": "Enter a hostname or IP address with an optional port, or a valid http:// or https:// URL with no path.",
       "invalid_auth": "The controller rejected the username or password.",
       "invalid_project": "The controller did not return a readable project with locations.",
       "already_configured": "Another IHC Controller entry already uses this controller URL.",
