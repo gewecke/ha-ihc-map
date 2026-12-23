@@ -14,7 +14,7 @@ from urllib.parse import urlsplit
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
-from homeassistant.core import HomeAssistant, ServiceCall
+from homeassistant.core import EVENT_CALL_SERVICE, Event, HomeAssistant, ServiceCall
 from homeassistant.exceptions import ConfigEntryNotReady
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
@@ -89,6 +89,28 @@ PLATFORMS = [
     Platform.VALVE,
     Platform.FAN,
 ]
+
+
+def _log_ihc_light_service_call(event: Event, entity_ids: frozenset[str]) -> None:
+    """Log when HA dispatches a service call to an IHC light."""
+    if event.data.get("domain") != "light":
+        return
+    service = event.data.get("service")
+    if service not in {"turn_on", "turn_off"}:
+        return
+    service_data = event.data.get("service_data", {})
+    target = service_data.get("entity_id") if isinstance(service_data, dict) else None
+    if isinstance(target, str):
+        targets = (target,)
+    elif isinstance(target, (list, tuple)):
+        targets = target
+    else:
+        return
+    for entity_id in targets:
+        if isinstance(entity_id, str) and entity_id in entity_ids:
+            _LOGGER.debug(
+                "HA light service dispatched: %s for %s", service, entity_id
+            )
 
 
 @dataclass(slots=True)
@@ -687,6 +709,20 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     entry.async_on_unload(settings_coordinator.async_add_listener(async_check_metadata_roles))
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    light_entity_ids = frozenset(
+        entity.entity_id
+        for entity in er.async_entries_for_config_entry(
+            er.async_get(hass), entry.entry_id
+        )
+        if entity.domain == "light"
+    )
+    if light_entity_ids:
+        entry.async_on_unload(
+            hass.bus.async_listen(
+                EVENT_CALL_SERVICE,
+                lambda event: _log_ihc_light_service_call(event, light_entity_ids),
+            )
+        )
     _remove_orphaned_function_block_devices(hass, entry, device_registry)
 
     def input_changed(resource_id: int, value: object) -> None:
