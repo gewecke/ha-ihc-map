@@ -55,7 +55,13 @@ async def async_setup_entry(
             runtime,
             element.id,
             output,
-            main_entity=len(element.outputs) == 1,
+            main_entity=sum(
+                runtime.product_output_is_light(element, candidate)
+                and candidate.resource_type
+                in {"dataline_output", "airlink_relay", "airlink_dimming"}
+                for candidate in element.outputs
+            )
+            == 1,
         )
         for location in runtime.project.locations
         for element in location.elements
@@ -66,7 +72,17 @@ async def async_setup_entry(
         in {"dataline_output", "airlink_relay", "airlink_dimming"}
     )
     async_add_entities(
-        IHCFunctionBlockDimmingLight(runtime, element.id, resource)
+        IHCFunctionBlockDimmingLight(
+            runtime,
+            element.id,
+            resource,
+            main_entity=sum(
+                candidate.direction == "outputs"
+                and candidate.resource_type == "resource_light_level"
+                for candidate in element.function_block_resources
+            )
+            == 1,
+        )
         for location in runtime.project.locations
         for element in location.elements
         if element.kind == "function_block"
@@ -209,6 +225,8 @@ class IHCFunctionBlockDimmingLight(CoordinatorEntity, LightEntity, RestoreEntity
         runtime: IHCMapRuntimeData,
         element_id: int,
         resource: IHCFunctionBlockResource,
+        *,
+        main_entity: bool,
     ) -> None:
         """Initialize a dimmable light from its light-level output."""
         super().__init__(runtime.output_coordinator)
@@ -216,7 +234,8 @@ class IHCFunctionBlockDimmingLight(CoordinatorEntity, LightEntity, RestoreEntity
         self._resource = resource
         self._last_non_zero_brightness: int | None = None
         self._attr_unique_id = f"ihc_output_{resource.id}"
-        self._attr_name = resource.name
+        if not main_entity:
+            self._attr_name = resource.name
         self._attr_entity_registry_visible_default = (
             not function_block_resource_hidden_by_default(resource)
         )
