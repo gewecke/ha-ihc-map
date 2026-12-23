@@ -99,7 +99,9 @@ def _log_ihc_light_service_call(event: Event, entity_ids: frozenset[str]) -> Non
     if service not in {"turn_on", "turn_off"}:
         return
     service_data = event.data.get("service_data", {})
-    target = service_data.get("entity_id") if isinstance(service_data, dict) else None
+    target = (
+        service_data.get("entity_id") if isinstance(service_data, dict) else None
+    )
     if isinstance(target, str):
         targets = (target,)
     elif isinstance(target, (list, tuple)):
