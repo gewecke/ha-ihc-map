@@ -99,6 +99,21 @@ async def async_setup_entry(
         if resource.direction == "outputs"
         and resource.resource_type == "resource_light_level"
     )
+    async_add_entities(
+        IHCFunctionBlockBinaryLight(
+            runtime,
+            element.id,
+            resource,
+            main_entity=resource.id in runtime.function_block_light_outputs,
+        )
+        for location in runtime.project.locations
+        for element in location.elements
+        if element.kind == "function_block"
+        for resource in element.function_block_resources
+        if resource.direction == "outputs"
+        and resource.resource_type in {"resource_output", "resource_flag"}
+        and runtime.function_block_output_is_light(resource)
+    )
 
 
 def light_entity(
@@ -115,21 +130,6 @@ def light_entity(
         )
     return IHCProductDimmingLight(runtime, element_id, output, main_entity=main_entity)
 
-    async_add_entities(
-        IHCFunctionBlockBinaryLight(
-            runtime,
-            element.id,
-            resource,
-            main_entity=resource.id in runtime.function_block_light_outputs,
-        )
-        for location in runtime.project.locations
-        for element in location.elements
-        if element.kind == "function_block"
-        for resource in element.function_block_resources
-        if resource.direction == "outputs"
-        and resource.resource_type in {"resource_output", "resource_flag"}
-        and runtime.function_block_output_is_light(resource)
-    )
 
 
 class IHCProductDimmingLight(CoordinatorEntity, LightEntity, RestoreEntity):
