@@ -76,12 +76,21 @@ async def async_setup_entry(
             runtime,
             element.id,
             resource,
-            main_entity=sum(
-                candidate.direction == "outputs"
-                and candidate.resource_type == "resource_light_level"
-                for candidate in element.function_block_resources
-            )
-            == 1,
+            main_entity=(
+                resource.id in runtime.function_block_light_outputs
+                or (
+                    not any(
+                        candidate.id in runtime.function_block_light_outputs
+                        for candidate in element.function_block_resources
+                    )
+                    and sum(
+                        candidate.direction == "outputs"
+                        and candidate.resource_type == "resource_light_level"
+                        for candidate in element.function_block_resources
+                    )
+                    == 1
+                )
+            ),
         )
         for location in runtime.project.locations
         for element in location.elements
@@ -105,6 +114,22 @@ def light_entity(
             runtime, element_id, output, main_entity=main_entity
         )
     return IHCProductDimmingLight(runtime, element_id, output, main_entity=main_entity)
+
+    async_add_entities(
+        IHCFunctionBlockBinaryLight(
+            runtime,
+            element.id,
+            resource,
+            main_entity=resource.id in runtime.function_block_light_outputs,
+        )
+        for location in runtime.project.locations
+        for element in location.elements
+        if element.kind == "function_block"
+        for resource in element.function_block_resources
+        if resource.direction == "outputs"
+        and resource.resource_type in {"resource_output", "resource_flag"}
+        and runtime.function_block_output_is_light(resource)
+    )
 
 
 class IHCProductDimmingLight(CoordinatorEntity, LightEntity, RestoreEntity):
@@ -329,6 +354,77 @@ class IHCFunctionBlockDimmingLight(CoordinatorEntity, LightEntity, RestoreEntity
                 f"Unable to turn off IHC function-block light {self._resource.id}"
             )
         publish_runtime_value(self.coordinator, self._resource.id, 0)
+
+
+class IHCFunctionBlockBinaryLight(CoordinatorEntity, LightEntity):
+    """A Boolean State output selected by HCS as a light."""
+
+    _attr_has_entity_name = True
+    _attr_color_mode = ColorMode.ONOFF
+    _attr_supported_color_modes = {ColorMode.ONOFF}
+
+    def __init__(
+        self,
+        runtime: IHCMapRuntimeData,
+        element_id: int,
+        resource: IHCFunctionBlockResource,
+        *,
+        main_entity: bool,
+    ) -> None:
+        """Initialize an on/off light from a function-block output."""
+        super().__init__(runtime.output_coordinator)
+        self._runtime = runtime
+        self._resource = resource
+        self._attr_unique_id = f"ihc_output_{resource.id}"
+        if not main_entity:
+            self._attr_name = resource.name
+        self._attr_entity_registry_visible_default = (
+            not function_block_resource_hidden_by_default(resource)
+        )
+        self._attr_device_info = DeviceInfo(
+            identifiers={(DOMAIN, f"ihc_functionblock_{element_id}")}
+        )
+
+    @property
+    def suggested_object_id(self) -> str:
+        """Keep the Home Assistant entity ID tied to the IHC resource ID."""
+        return f"ihc_output_{self._resource.id}"
+
+    @property
+    def available(self) -> bool:
+        """Return whether the controller supplied a Boolean state."""
+        value = self.coordinator.data.get(self._resource.id)
+        return (
+            super().available
+            and isinstance(value, (bool, int))
+            and value in (0, 1)
+        )
+
+    @property
+    def is_on(self) -> bool:
+        """Return the latest output value."""
+        return bool(self.coordinator.data.get(self._resource.id, False))
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        """Set the output to true."""
+        await self._set_value(True)
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        """Set the output to false."""
+        await self._set_value(False)
+
+    async def _set_value(self, value: bool) -> None:
+        success = await self.hass.async_add_executor_job(
+            self._runtime.controller.set_runtime_value_bool,
+            self._resource.id,
+            value,
+        )
+        if not success:
+            raise HomeAssistantError(
+                f"Unable to set IHC function-block light output {self._resource.id}"
+            )
+        publish_runtime_value(self.coordinator, self._resource.id, value)
+
 
 class IHCProductBinaryLight(CoordinatorEntity, LightEntity):
     """A Boolean output on a product classified as a light."""
