@@ -19,6 +19,7 @@ from homeassistant.exceptions import ConfigEntryNotReady
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
+from homeassistant.util import dt as dt_util
 from ihcsdk.ihccontroller import IHCController
 
 from .const import (
@@ -108,10 +109,14 @@ def _log_ihc_light_service_call(event: Event, entity_ids: frozenset[str]) -> Non
         targets = target
     else:
         return
+    event_time = dt_util.as_local(event.time_fired).isoformat(timespec="milliseconds")
     for entity_id in targets:
         if isinstance(entity_id, str) and entity_id in entity_ids:
             _LOGGER.debug(
-                "HA light service dispatched: %s for %s", service, entity_id
+                "HA light service event fired at %s: %s for %s",
+                event_time,
+                service,
+                entity_id,
             )
 
 
