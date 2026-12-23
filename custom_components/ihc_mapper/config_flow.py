@@ -122,8 +122,8 @@ class IHCMapConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             data_schema=vol.Schema(
                 {
                     vol.Required(CONF_HOST): str,
-                    vol.Required(CONF_USERNAME): str,
-                    vol.Required(CONF_PASSWORD): selector.TextSelector(
+                    vol.Required(CONF_USERNAME, default="admin"): str,
+                    vol.Required(CONF_PASSWORD, default="admin"): selector.TextSelector(
                         selector.TextSelectorConfig(
                             type=selector.TextSelectorType.PASSWORD
                         )
@@ -143,7 +143,11 @@ class IHCMapConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         if user_input is not None:
             try:
                 url = controller_url(user_input[CONF_HOST])
-                password = user_input.get(CONF_PASSWORD) or entry.data[CONF_PASSWORD]
+                password = (
+                    user_input.get(CONF_PASSWORD)
+                    or entry.data.get(CONF_PASSWORD)
+                    or "admin"
+                )
                 controller, project = await self.hass.async_add_executor_job(
                     connect_and_fetch_project,
                     url,
@@ -181,11 +185,19 @@ class IHCMapConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                         },
                     )
 
+        password_field = (
+            vol.Optional(CONF_PASSWORD)
+            if entry.data.get(CONF_PASSWORD)
+            else vol.Optional(CONF_PASSWORD, default="admin")
+        )
         schema = vol.Schema(
             {
                 vol.Required(CONF_HOST): str,
-                vol.Required(CONF_USERNAME): str,
-                vol.Optional(CONF_PASSWORD): selector.TextSelector(
+                vol.Required(
+                    CONF_USERNAME,
+                    default=entry.data.get(CONF_USERNAME) or "admin",
+                ): str,
+                password_field: selector.TextSelector(
                     selector.TextSelectorConfig(
                         type=selector.TextSelectorType.PASSWORD
                     )
@@ -198,7 +210,7 @@ class IHCMapConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 schema,
                 {
                     CONF_HOST: entry.data[CONF_HOST],
-                    CONF_USERNAME: entry.data[CONF_USERNAME],
+                    CONF_USERNAME: entry.data.get(CONF_USERNAME) or "admin",
                 },
             ),
             errors=errors,
