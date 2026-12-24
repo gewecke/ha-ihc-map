@@ -17,6 +17,7 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from . import IHCMapRuntimeData
 from .const import BUTTON_PRODUCT_IDS, DOMAIN
 from .controller import IHCFunctionBlockResource, IHCInput
+from .coordinator import IHCResourceCoordinatorEntity
 from .visibility import function_block_input_is_pulse, function_block_resource_role
 
 
@@ -61,7 +62,7 @@ async def async_setup_entry(
     )
 
 
-class IHCProductButtonEvent(CoordinatorEntity, EventEntity):
+class IHCProductButtonEvent(IHCResourceCoordinatorEntity, EventEntity):
     """Expose the press and release transitions of one IHC input as events."""
 
     _attr_has_entity_name = True
@@ -77,6 +78,7 @@ class IHCProductButtonEvent(CoordinatorEntity, EventEntity):
         """Initialize a button event backed by a stable IHC resource ID."""
         super().__init__(runtime.input_coordinator)
         self._input = input_resource
+        self._track_coordinator_resource(input_resource.id)
         self._is_doorbell = product_identifier.lower() == "_0x2113"
         self._attr_device_class = (
             EventDeviceClass.DOORBELL if self._is_doorbell else EventDeviceClass.BUTTON
@@ -121,7 +123,7 @@ class IHCProductButtonEvent(CoordinatorEntity, EventEntity):
         super()._handle_coordinator_update()
 
 
-class IHCFunctionBlockInputEvent(CoordinatorEntity, EventEntity):
+class IHCFunctionBlockInputEvent(IHCResourceCoordinatorEntity, EventEntity):
     """Expose transitions on a keypress-linked function-block input."""
 
     _attr_has_entity_name = True
@@ -138,6 +140,7 @@ class IHCFunctionBlockInputEvent(CoordinatorEntity, EventEntity):
         """Initialize an event observer with a separate stable ID suffix."""
         super().__init__(runtime.input_coordinator)
         self._resource = resource
+        self._track_coordinator_resource(resource.id)
         initial_value = runtime.input_coordinator.data.get(resource.id)
         self._last_value: bool | None = (
             initial_value if isinstance(initial_value, bool) else None
@@ -169,7 +172,7 @@ class IHCFunctionBlockInputEvent(CoordinatorEntity, EventEntity):
         super()._handle_coordinator_update()
 
 
-class IHCFunctionBlockOutputEvent(CoordinatorEntity, EventEntity):
+class IHCFunctionBlockOutputEvent(IHCResourceCoordinatorEntity, EventEntity):
     """Expose transitions on a pulse-classified function-block output."""
 
     _attr_has_entity_name = True
@@ -186,6 +189,7 @@ class IHCFunctionBlockOutputEvent(CoordinatorEntity, EventEntity):
         """Initialize a read-only event observer for one output resource."""
         super().__init__(runtime.output_coordinator)
         self._resource = resource
+        self._track_coordinator_resource(resource.id)
         initial_value = runtime.output_coordinator.data.get(resource.id)
         self._last_value: bool | None = (
             initial_value if isinstance(initial_value, bool) else None
