@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import asyncio
+from collections.abc import Callable
+
 from homeassistant.components.light import ATTR_BRIGHTNESS
 from homeassistant.components.select import SelectEntity
 from homeassistant.config_entries import ConfigEntry
@@ -21,6 +24,7 @@ from homeassistant.helpers.target import (
 )
 from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from . import IHCMapRuntimeData
@@ -233,6 +237,10 @@ class IHCOutputSlaveLabelSelect(CoordinatorEntity, SelectEntity):
             identifiers={(DOMAIN, f"ihc_{device_kind}_{element_id}")}
         )
         self._last_source_value: int | bool | None = None
+        self._watched_entity_ids: set[str] = set()
+        self._unsub_target_states: Callable[[], None] | None = None
+        self._target_refresh_task: asyncio.Task[None] | None = None
+        self._target_refresh_requested = False
 
     @property
     def suggested_object_id(self) -> str:
@@ -286,6 +294,7 @@ class IHCOutputSlaveLabelSelect(CoordinatorEntity, SelectEntity):
         """Resolve the selected label and follow changes to its membership."""
         await super().async_added_to_hass()
         self._last_source_value = self._current_source_value()
+        self.async_on_remove(self._stop_watching_targets)
         self.async_on_remove(
             self.hass.bus.async_listen(
                 EVENT_ENTITY_REGISTRY_UPDATED, self._async_registry_changed
@@ -348,11 +357,7 @@ class IHCOutputSlaveLabelSelect(CoordinatorEntity, SelectEntity):
         """Resolve, qualify, and cache every current member of the selected label."""
         label_id = self._selected_label_id
         if label_id is None:
-            return
-        cached_targets = self._runtime.slave_targets_by_label.get(label_id)
-        if cached_targets is not None and not force:
-            if sync_current and (source_value := self._current_source_value()) is not None:
-                await self._async_sync_targets(cached_targets, source_value)
+            self._watch_target_states(set())
             return
         label = label_registry.async_get(self.hass).async_get_label(label_id)
         if label is None:
@@ -373,6 +378,13 @@ class IHCOutputSlaveLabelSelect(CoordinatorEntity, SelectEntity):
             return
 
         entity_ids = _label_entity_ids(self.hass, label_id)
+        self._watch_target_states(entity_ids)
+        cached_targets = self._runtime.slave_targets_by_label.get(label_id)
+        if cached_targets is not None and not force:
+            if sync_current and (source_value := self._current_source_value()) is not None:
+                await self._async_sync_targets(cached_targets, source_value)
+            return
+
         targets: dict[str, str] = {}
         for entity_id in entity_ids:
             domain = entity_id.partition(".")[0]
@@ -419,6 +431,51 @@ class IHCOutputSlaveLabelSelect(CoordinatorEntity, SelectEntity):
             await self._async_sync_targets(targets, source_value)
 
     @callback
+    def _watch_target_states(self, entity_ids: set[str]) -> None:
+        """Watch all label members, including targets not yet qualified."""
+        if entity_ids == self._watched_entity_ids:
+            return
+        if self._unsub_target_states is not None:
+            self._unsub_target_states()
+            self._unsub_target_states = None
+        self._watched_entity_ids = set(entity_ids)
+        if entity_ids:
+            self._unsub_target_states = async_track_state_change_event(
+                self.hass, entity_ids, self._async_target_state_changed
+            )
+
+    @callback
+    def _stop_watching_targets(self) -> None:
+        """Remove state tracking when the selector is removed."""
+        self._watch_target_states(set())
+        if self._target_refresh_task is not None:
+            self._target_refresh_task.cancel()
+
+    @callback
+    def _async_target_state_changed(self, event: Event) -> None:
+        """Refresh when a labeled destination becomes available."""
+        old_state = event.data.get("old_state")
+        new_state = event.data.get("new_state")
+        unavailable = {"unknown", "unavailable"}
+        if (
+            new_state is None
+            or new_state.state in unavailable
+            or (old_state is not None and old_state.state not in unavailable)
+        ):
+            return
+        self._target_refresh_requested = True
+        if self._target_refresh_task is None or self._target_refresh_task.done():
+            self._target_refresh_task = self.hass.async_create_task(
+                self._async_refresh_recovered_targets()
+            )
+
+    async def _async_refresh_recovered_targets(self) -> None:
+        """Coalesce recoveries and synchronize the current source value."""
+        while self._target_refresh_requested:
+            self._target_refresh_requested = False
+            await self._async_refresh_label_targets(sync_current=True, force=True)
+
+    @callback
     def _handle_coordinator_update(self) -> None:
         """Follow IHC source changes by using the already qualified target cache."""
         source_value = self._current_source_value()
@@ -461,6 +518,8 @@ class IHCOutputSlaveLabelSelect(CoordinatorEntity, SelectEntity):
         )
         if label_id is not None:
             await self._async_refresh_label_targets(sync_current=False, force=True)
+        else:
+            self._watch_target_states(set())
         self.async_write_ha_state()
         source_value = self._current_source_value()
         self._last_source_value = source_value
