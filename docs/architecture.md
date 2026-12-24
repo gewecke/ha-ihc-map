@@ -150,6 +150,13 @@ runtime representations and value options need explicit handling.
 
 ## Later-stage TODOs
 
+- Review controller polling for further optimization. One real installation has
+  94 devices and 1,312 entities, and became sluggish after IHC Mapper was
+  installed. The sluggishness and UI command delay cleared after per-resource
+  coordinator update filtering was added in 0.2.44, so bulk update fanout is a
+  likely contributor. Check whether polling frequency or coverage can be
+  reduced further without missing controller changes.
+
 - Add support for the HCS `s0_device` element type (`_0x2313`) and decide how
   its power and energy readings should be exposed as Home Assistant sensors.
 - Investigate intermittent delays in Home Assistant UI commands. The delay has
