@@ -30,6 +30,7 @@ from .controller import (
     IHCRunningProject,
     IHCWirelessStatus,
 )
+from .coordinator import IHCResourceCoordinatorEntity
 from .fb_settings import DURATION_TYPES, setting_is_writable
 from .visibility import function_block_resource_hidden_by_default
 
@@ -482,7 +483,7 @@ def _element_link_metadata(
     return links
 
 
-class IHCPrivateVariableSensor(CoordinatorEntity, SensorEntity):
+class IHCPrivateVariableSensor(IHCResourceCoordinatorEntity, SensorEntity):
     """Expose one private function-block variable as disabled diagnostics."""
 
     _attr_has_entity_name = True
@@ -499,6 +500,7 @@ class IHCPrivateVariableSensor(CoordinatorEntity, SensorEntity):
         """Initialize a disabled-by-default diagnostic for an internal variable."""
         super().__init__(runtime.input_coordinator)
         self._resource = resource
+        self._track_coordinator_resource(resource.id)
         self._attr_unique_id = f"ihc_private_{resource.id}"
         self._attr_name = resource.name
         if resource.resource_type in DURATION_TYPES:
@@ -539,7 +541,7 @@ class IHCPrivateVariableSensor(CoordinatorEntity, SensorEntity):
         return None
 
 
-class IHCReadOnlySettingSensor(CoordinatorEntity, SensorEntity):
+class IHCReadOnlySettingSensor(IHCResourceCoordinatorEntity, SensorEntity):
     """Expose an unsupported or read-only function-block setting."""
 
     _attr_has_entity_name = True
@@ -555,6 +557,7 @@ class IHCReadOnlySettingSensor(CoordinatorEntity, SensorEntity):
         """Initialize a read-only setting entity."""
         super().__init__(runtime.settings_coordinator)
         self._setting = setting
+        self._track_coordinator_resource(setting.id)
         self._attr_unique_id = f"ihc_setting_{setting.id}"
         self._attr_name = setting.name
         self._attr_extra_state_attributes = {
@@ -628,7 +631,7 @@ def _measured_resources(element: IHCElement) -> list[IHCInput]:
     return selected
 
 
-class IHCProductSensor(CoordinatorEntity, SensorEntity):
+class IHCProductSensor(IHCResourceCoordinatorEntity, SensorEntity):
     """Expose a numeric product measurement as a stable Home Assistant sensor."""
 
     _attr_has_entity_name = True
@@ -643,6 +646,7 @@ class IHCProductSensor(CoordinatorEntity, SensorEntity):
         """Initialize a temperature, humidity, or illuminance sensor."""
         super().__init__(runtime.input_coordinator)
         self._input = input_resource
+        self._track_coordinator_resource(input_resource.id)
         self._attr_unique_id = f"ihc_input_{input_resource.id}"
         self._attr_name = input_resource.name
         self._attr_device_info = DeviceInfo(
@@ -680,7 +684,7 @@ class IHCProductSensor(CoordinatorEntity, SensorEntity):
         return None
 
 
-class IHCFunctionBlockOutputSensor(CoordinatorEntity, SensorEntity):
+class IHCFunctionBlockOutputSensor(IHCResourceCoordinatorEntity, SensorEntity):
     """Read-only numeric function-block output."""
 
     _attr_has_entity_name = True
@@ -695,6 +699,7 @@ class IHCFunctionBlockOutputSensor(CoordinatorEntity, SensorEntity):
         """Initialize a generic sensor using only resource datatype semantics."""
         super().__init__(runtime.output_coordinator)
         self._resource = resource
+        self._track_coordinator_resource(resource.id)
         self._attr_unique_id = f"ihc_output_{resource.id}"
         self._attr_name = resource.name
         self._attr_entity_registry_visible_default = (

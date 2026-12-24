@@ -1,0 +1,3 @@
+apply_visibility_rules:
+  name: Apply visibility rules
+  description: Reapply the current visibility and enablement defaults to all IHC Mapper entities. This overrides manual visibility choices for those entities.

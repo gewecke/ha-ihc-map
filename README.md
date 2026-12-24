@@ -82,7 +82,7 @@ products with writable On/Off actuators, an HCS project preference can select
 an On/Off light or switch. A local IHC Mapper preference takes precedence over
 the HCS preference, which takes precedence over the product catalogue. This
 does not add brightness or other capabilities. Supported product inputs
-include momentary button controls and button event entities. Discrete sensor
+include momentary button controls and button event entities, both hidden by default. Discrete sensor
 inputs appear as binary sensors. Supported temperature, humidity, and
 illuminance readings appear as sensors.
 
@@ -147,52 +147,33 @@ when at least one HCS function-block role or light selection, or product
 preference, is currently used. A local Mapper override takes precedence and does not count as an HCS
 preference being applied.
 
-## Slave light groups
+## Slave labels
 
-A slave group lets an IHC light or plug output control one or more Home
-Assistant entities. Create and manage groups in **Settings → Devices & services
-→ Helpers → Create helper → Group**:
+A slave label lets an IHC product state output or an eligible function-block
+light output control one or more Home Assistant entities. Create a label in
+**Settings → Areas, labels & zones → Labels**, then assign it to the desired
+entities, devices, or areas.
 
-- Use a **Light Group** for IHC light outputs when brightness should be
-  forwarded, or for plug outputs that should control lights.
-- Use a **Switch Group** when the targets are switches, such as smart plugs,
-  and only on/off control is needed. Light outputs can also use Switch Groups,
-  but they do not forward brightness to them.
+On the IHC device page, choose the label in that output's **Slave label**
+selector. Each eligible output has its own selector, and one label can be
+shared by multiple outputs. A label can contain multiple endpoints.
 
-On the IHC Mapper device page, choose the group in that output's **Slave group**
-selector. Light and plug outputs list both light groups and switch groups.
-Group areas are included in labels when available. Each IHC output can follow
-one group. Put multiple members in the HA group when one IHC output should
-control several targets.
+IHC Mapper checks the label members when Home Assistant registry changes occur.
+It caches endpoints that support on/off, or brightness when supported, so IHC
+output changes can use the prepared targets directly. Targets assigned through
+a device or area label follow Home Assistant's label target expansion.
 
-The IHC output is the master. When it changes, IHC Mapper updates the selected
-group:
+- On/off IHC outputs send on/off to eligible endpoints.
+- Dimmable IHC outputs send brightness to light endpoints that support it.
+  At level zero, the target turns off. At a nonzero level, it turns on at that
+  brightness.
+- Dimmable IHC outputs send the IHC percentage from 0 to 100 to number and
+  input number endpoints whose configured range includes that full range.
+- Dimmable IHC outputs send on/off to endpoints that do not support brightness.
 
-- A dimmable IHC output sends brightness to a Light Group. At level zero, the
-  group turns off; at a nonzero level, it turns on at that brightness.
-- All outputs send only on or off to a Switch Group. Binary product lights and
-  plug outputs also send only on or off to Light Groups.
-
-HA handles group members according to their capabilities. For example, an
-on/off-only member can still turn on when a dimmable group receives a nonzero
-level. Commands made directly to the group are not written back to the IHC
-output.
-
-Wireless product devices expose battery diagnostics. Their battery percentage is
-synthetic because the controller reports normal/low status rather than a
-percentage. The battery status entity is hidden by default, and the RSSI
-diagnostic is disabled by default. Where project links exist, they are exposed
-as diagnostic metadata on the corresponding device.
-
-The `ihc_mapper.apply_visibility_rules` service reapplies current visibility
-and enabled defaults to existing entities. It resets manual hidden/disabled
-choices and reloads entries when enabled states change, so controller
-subscriptions match the updated set.
-
-Entity unique IDs use decimal IHC resource IDs. Renaming a product, function
-block, location, or resource therefore does not change its resource-based entity
-ID.
-
+The IHC output is the master. Commands made directly to a slave endpoint do
+not write back to IHC. If a selected label is deleted, IHC Mapper clears that
+output's slave assignment.
 ## Current limitations and planned work
 
 Public function-block configuration variables are exposed as Home

@@ -150,6 +150,13 @@ runtime representations and value options need explicit handling.
 
 ## Later-stage TODOs
 
+- Review controller polling for further optimization. One real installation has
+  94 devices and 1,312 entities, and became sluggish after IHC Mapper was
+  installed. The sluggishness and UI command delay cleared after per-resource
+  coordinator update filtering was added in 0.2.44, so bulk update fanout is a
+  likely contributor. Check whether polling frequency or coverage can be
+  reduced further without missing controller changes.
+
 - Add support for the HCS `s0_device` element type (`_0x2313`) and decide how
   its power and energy readings should be exposed as Home Assistant sensors.
 - Investigate intermittent delays in Home Assistant UI commands. The delay has
@@ -162,12 +169,19 @@ runtime representations and value options need explicit handling.
 - Add a setup option to configure wall plug products to appear as lights.
 - Add setup options to control the default visibility rules for function-block
   inputs and outputs.
+- Consider a configuration option to make product keypress buttons visible.
 - Keep the rule-based default visibility topic open for additional rules.
-  Current defaults: button and doorbell event entities are hidden; button
-  controls and other entities are visible unless a function-block input is
-  connected exclusively to function-block outputs or a function-block output
-  is connected exclusively to function-block inputs, in which cases those
-  entities are hidden.
+  Current defaults: button and doorbell event entities and all product and
+  function-block keypress button controls are hidden. Other entities are
+  visible unless a function-block input is connected exclusively to
+  function-block outputs or a function-block output is connected exclusively
+  to function-block inputs, in which cases those entities are hidden.
+- Slave labels are resolved when the integration starts and whenever entity,
+  device, area, or label registry assignments change. Eligible on/off,
+  brightness, and numeric endpoints are cached by label for fast output
+  handling. Numeric endpoints must accept values from 0 to 100. Deleting
+  a selected label clears that output's slave assignment. Product state outputs
+  and eligible function-block light outputs can each select a label.
 - The `ihc_mapper.apply_visibility_rules` developer action reapplies current
   defaults to existing IHC Mapper entities. It changes visibility only and
   intentionally overrides manual visibility choices for those entities.

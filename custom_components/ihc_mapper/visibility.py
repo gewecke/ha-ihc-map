@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from .const import BUTTON_PRODUCT_IDS
 from .controller import IHCFunctionBlockResource, IHCRunningProject
 
 
@@ -35,6 +36,31 @@ def hidden_function_block_entity_unique_ids(
                 )
                 hidden.add(f"{prefix}{resource.id}")
     return hidden
+
+
+def keypress_button_unique_ids(
+    project: IHCRunningProject, metadata_roles: dict[int, str]
+) -> set[str]:
+    """Return unique IDs of product and function-block keypress buttons."""
+    unique_ids: set[str] = set()
+    for location in project.locations:
+        for element in location.elements:
+            if (
+                element.kind == "product"
+                and (element.product_identifier or "").lower() in BUTTON_PRODUCT_IDS
+            ):
+                unique_ids.update(
+                    f"ihc_input_{resource.id}" for resource in element.inputs
+                )
+            elif element.kind == "function_block":
+                unique_ids.update(
+                    f"ihc_input_{resource.id}"
+                    for resource in element.function_block_resources
+                    if resource.direction == "inputs"
+                    and function_block_input_is_pulse(resource, metadata_roles)
+                )
+    return unique_ids
+
 
 def disabled_by_default_entity_unique_ids(
     project: IHCRunningProject,

@@ -23,7 +23,7 @@ from .const import (
     VALVE_PRODUCT_IDS,
 )
 from .controller import IHCFunctionBlockResource, IHCFunctionBlockSetting, IHCOutput
-from .coordinator import publish_runtime_value
+from .coordinator import IHCResourceCoordinatorEntity, publish_runtime_value
 from .fb_settings import BOOLEAN_TYPES, write_function_block_setting
 from .visibility import (
     function_block_input_is_pulse,
@@ -116,7 +116,7 @@ async def async_setup_entry(
 
 
 class IHCProductOutputSwitch(
-    CoordinatorEntity, SwitchEntity
+    IHCResourceCoordinatorEntity, SwitchEntity
 ):
     """A Boolean IHC product output."""
 
@@ -135,6 +135,7 @@ class IHCProductOutputSwitch(
         super().__init__(runtime.output_coordinator)
         self._runtime = runtime
         self._output = output
+        self._track_coordinator_resource(output.id)
         self._attr_unique_id = f"ihc_output_{output.id}"
         if is_outlet:
             self._attr_device_class = SwitchDeviceClass.OUTLET
@@ -185,7 +186,7 @@ class IHCProductOutputSwitch(
 
 
 
-class IHCFunctionBlockOutputSwitch(CoordinatorEntity, SwitchEntity):
+class IHCFunctionBlockOutputSwitch(IHCResourceCoordinatorEntity, SwitchEntity):
     """Writable Boolean State output of a function block."""
 
     _attr_has_entity_name = True
@@ -201,6 +202,7 @@ class IHCFunctionBlockOutputSwitch(CoordinatorEntity, SwitchEntity):
         super().__init__(runtime.output_coordinator)
         self._runtime = runtime
         self._resource = resource
+        self._track_coordinator_resource(resource.id)
         self._attr_unique_id = f"ihc_output_{resource.id}"
         self._attr_name = resource.name
         self._attr_entity_registry_visible_default = (
@@ -249,7 +251,7 @@ class IHCFunctionBlockOutputSwitch(CoordinatorEntity, SwitchEntity):
         publish_runtime_value(self.coordinator, self._resource.id, value)
 
 
-class IHCFunctionBlockInputSwitch(CoordinatorEntity, SwitchEntity):
+class IHCFunctionBlockInputSwitch(IHCResourceCoordinatorEntity, SwitchEntity):
     """Writable Boolean function-block input."""
 
     _attr_has_entity_name = True
@@ -265,6 +267,7 @@ class IHCFunctionBlockInputSwitch(CoordinatorEntity, SwitchEntity):
         super().__init__(runtime.input_coordinator)
         self._runtime = runtime
         self._resource = resource
+        self._track_coordinator_resource(resource.id)
         self._attr_unique_id = f"ihc_input_{resource.id}"
         self._attr_name = resource.name
         self._attr_entity_registry_visible_default = (
@@ -314,7 +317,7 @@ class IHCFunctionBlockInputSwitch(CoordinatorEntity, SwitchEntity):
 
 
 
-class IHCFunctionBlockSettingSwitch(CoordinatorEntity, SwitchEntity):
+class IHCFunctionBlockSettingSwitch(IHCResourceCoordinatorEntity, SwitchEntity):
     """Writable Boolean function-block configuration setting."""
 
     _attr_has_entity_name = True
@@ -331,6 +334,7 @@ class IHCFunctionBlockSettingSwitch(CoordinatorEntity, SwitchEntity):
         super().__init__(runtime.settings_coordinator)
         self._runtime = runtime
         self._setting = setting
+        self._track_coordinator_resource(setting.id)
         self._attr_unique_id = f"ihc_setting_{setting.id}"
         self._attr_name = setting.name
         self._attr_device_info = DeviceInfo(

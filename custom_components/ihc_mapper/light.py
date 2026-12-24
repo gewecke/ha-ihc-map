@@ -18,7 +18,7 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from . import IHCMapRuntimeData
 from .const import DOMAIN
 from .controller import IHCFunctionBlockResource, IHCOutput
-from .coordinator import publish_runtime_value
+from .coordinator import IHCResourceCoordinatorEntity, publish_runtime_value
 from .visibility import function_block_resource_hidden_by_default
 
 
@@ -148,7 +148,7 @@ def light_entity(
 
 
 
-class IHCProductDimmingLight(CoordinatorEntity, LightEntity, RestoreEntity):
+class IHCProductDimmingLight(IHCResourceCoordinatorEntity, LightEntity, RestoreEntity):
     """An IHC product output with a 0–100 light level."""
 
     _attr_has_entity_name = True
@@ -167,6 +167,7 @@ class IHCProductDimmingLight(CoordinatorEntity, LightEntity, RestoreEntity):
         super().__init__(runtime.output_coordinator)
         self._runtime = runtime
         self._output = output
+        self._track_coordinator_resource(output.id)
         self._last_non_zero_brightness: int | None = None
         self._attr_unique_id = f"ihc_output_{output.id}"
         if not main_entity:
@@ -256,7 +257,7 @@ class IHCProductDimmingLight(CoordinatorEntity, LightEntity, RestoreEntity):
         publish_runtime_value(self.coordinator, self._output.id, 0)
 
 
-class IHCFunctionBlockDimmingLight(CoordinatorEntity, LightEntity, RestoreEntity):
+class IHCFunctionBlockDimmingLight(IHCResourceCoordinatorEntity, LightEntity, RestoreEntity):
     """A function-block light-level output exposed as a dimmable light."""
 
     _attr_has_entity_name = True
@@ -275,6 +276,7 @@ class IHCFunctionBlockDimmingLight(CoordinatorEntity, LightEntity, RestoreEntity
         super().__init__(runtime.output_coordinator)
         self._runtime = runtime
         self._resource = resource
+        self._track_coordinator_resource(resource.id)
         self._last_non_zero_brightness: int | None = None
         self._attr_unique_id = f"ihc_output_{resource.id}"
         if not main_entity:
@@ -376,7 +378,7 @@ class IHCFunctionBlockDimmingLight(CoordinatorEntity, LightEntity, RestoreEntity
         publish_runtime_value(self.coordinator, self._resource.id, 0)
 
 
-class IHCFunctionBlockBinaryLight(CoordinatorEntity, LightEntity):
+class IHCFunctionBlockBinaryLight(IHCResourceCoordinatorEntity, LightEntity):
     """A Boolean State output selected by HCS as a light."""
 
     _attr_has_entity_name = True
@@ -395,6 +397,7 @@ class IHCFunctionBlockBinaryLight(CoordinatorEntity, LightEntity):
         super().__init__(runtime.output_coordinator)
         self._runtime = runtime
         self._resource = resource
+        self._track_coordinator_resource(resource.id)
         self._attr_unique_id = f"ihc_output_{resource.id}"
         if not main_entity:
             self._attr_name = resource.name
@@ -448,7 +451,7 @@ class IHCFunctionBlockBinaryLight(CoordinatorEntity, LightEntity):
         publish_runtime_value(self.coordinator, self._resource.id, value)
 
 
-class IHCProductBinaryLight(CoordinatorEntity, LightEntity):
+class IHCProductBinaryLight(IHCResourceCoordinatorEntity, LightEntity):
     """A Boolean output on a product classified as a light."""
 
     _attr_has_entity_name = True
@@ -467,6 +470,7 @@ class IHCProductBinaryLight(CoordinatorEntity, LightEntity):
         super().__init__(runtime.output_coordinator)
         self._runtime = runtime
         self._output = output
+        self._track_coordinator_resource(output.id)
         self._attr_unique_id = f"ihc_output_{output.id}"
         if not main_entity:
             self._attr_name = output.name
