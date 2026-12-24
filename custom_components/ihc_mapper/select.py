@@ -361,6 +361,7 @@ class IHCOutputSlaveLabelSelect(CoordinatorEntity, SelectEntity):
             return
         label = label_registry.async_get(self.hass).async_get_label(label_id)
         if label is None:
+            self._watch_target_states(set())
             self._runtime.slave_label_targets.pop(self._resource.id, None)
             self._runtime.slave_targets_by_label.pop(label_id, None)
             mappings = dict(self._runtime.slave_label_targets)
