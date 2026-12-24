@@ -21,6 +21,7 @@ from homeassistant.helpers.device_registry import EVENT_DEVICE_REGISTRY_UPDATED
 from homeassistant.helpers.entity_registry import EVENT_ENTITY_REGISTRY_UPDATED
 from homeassistant.helpers.label_registry import EVENT_LABEL_REGISTRY_UPDATED
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import label_registry
 from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
@@ -99,7 +100,10 @@ async def async_setup_entry(
             element.kind,
             element.id,
             output,
-            is_dimmable=output.resource_type == "airlink_dimming",
+            is_dimmable=(
+                output.resource_type == "airlink_dimming"
+                and runtime.product_output_is_light(element, output)
+            ),
         )
         for location in runtime.project.locations
         for element in location.elements
@@ -411,9 +415,12 @@ class IHCOutputSlaveLabelSelect(CoordinatorEntity, SelectEntity):
                 and self.hass.services.has_service(domain, "turn_off")
             ):
                 continue
+            registry_entry = er.async_get(self.hass).entities.get(entity_id)
+            if registry_entry is not None and registry_entry.disabled_by is not None:
+                continue
             state = self.hass.states.get(entity_id)
             supported_modes = (
-                state.attributes.get("supported_color_modes", ())
+                state.attributes.get("supported_color_modes") or ()
                 if state is not None
                 else ()
             )
