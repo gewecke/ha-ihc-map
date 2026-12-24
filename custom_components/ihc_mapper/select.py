@@ -5,23 +5,18 @@ from __future__ import annotations
 from homeassistant.components.light import ATTR_BRIGHTNESS
 from homeassistant.components.select import SelectEntity
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import EntityCategory
-from homeassistant.core import (
-    Event,
-    HomeAssistant,
-    callback,
-)
-from homeassistant.helpers.target import (
-    TargetSelection,
-    async_extract_referenced_entity_ids,
-)
+from homeassistant.const import ATTR_ENTITY_ID, EntityCategory
+from homeassistant.core import Event, HomeAssistant, callback
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import entity_registry as er, label_registry
 from homeassistant.helpers.area_registry import EVENT_AREA_REGISTRY_UPDATED
 from homeassistant.helpers.device_registry import EVENT_DEVICE_REGISTRY_UPDATED
 from homeassistant.helpers.entity_registry import EVENT_ENTITY_REGISTRY_UPDATED
 from homeassistant.helpers.label_registry import EVENT_LABEL_REGISTRY_UPDATED
-from homeassistant.exceptions import HomeAssistantError
-from homeassistant.helpers import entity_registry as er
-from homeassistant.helpers import label_registry
+from homeassistant.helpers.target import (
+    TargetSelection,
+    async_extract_referenced_entity_ids,
+)
 from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
@@ -227,7 +222,9 @@ class IHCOutputSlaveLabelSelect(CoordinatorEntity, SelectEntity):
         self._none_option = "No slave label"
         self._attr_unique_id = f"ihc_output_light_slave_{resource.id}"
         self._attr_name = f"Slave label for {resource.name}"
-        device_kind = "functionblock" if element_kind == "function_block" else element_kind
+        device_kind = (
+            "functionblock" if element_kind == "function_block" else element_kind
+        )
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, f"ihc_{device_kind}_{element_id}")}
         )
