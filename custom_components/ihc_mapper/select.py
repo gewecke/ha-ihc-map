@@ -32,6 +32,7 @@ from .controller import (
     IHCOutput,
 )
 from .fb_settings import write_function_block_setting
+from .coordinator import IHCResourceCoordinatorEntity
 from .light import ihc_level_to_brightness
 
 SELECT_TYPES = {"resource_enum", "resource_weekday"}
@@ -108,7 +109,7 @@ async def async_setup_entry(
     )
 
 
-class IHCFunctionBlockSettingSelect(CoordinatorEntity, SelectEntity):
+class IHCFunctionBlockSettingSelect(IHCResourceCoordinatorEntity, SelectEntity):
     """Writable enum or weekday function-block configuration setting."""
 
     _attr_has_entity_name = True
@@ -124,6 +125,7 @@ class IHCFunctionBlockSettingSelect(CoordinatorEntity, SelectEntity):
         super().__init__(runtime.settings_coordinator)
         self._runtime = runtime
         self._setting = setting
+        self._track_coordinator_resource(setting.id)
         self._attr_unique_id = f"ihc_setting_{setting.id}"
         self._attr_name = setting.name
         self._attr_device_info = DeviceInfo(
