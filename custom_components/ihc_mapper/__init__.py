@@ -143,8 +143,8 @@ class IHCMapRuntimeData:
     product_entity_overrides: dict[int, str]
     slave_label_targets: dict[int, str]
     function_block_light_outputs: set[int]
-    slave_targets_by_label: dict[str, dict[str, bool]] = field(default_factory=dict)
     controller_write_executor: ThreadPoolExecutor
+    slave_targets_by_label: dict[str, dict[str, bool]] = field(default_factory=dict)
     hcs_metadata_detected: bool = False
     hcs_product_preferences_applied: bool = False
     hcs_function_block_roles: dict[int, str] = field(default_factory=dict)
