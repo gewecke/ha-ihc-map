@@ -7,7 +7,8 @@ from datetime import date, datetime, time
 from math import isfinite
 
 from ihcsdk.ihccontroller import IHCController
-from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
+from homeassistant.core import callback
+from homeassistant.helpers.update_coordinator import CoordinatorEntity, DataUpdateCoordinator
 
 
 def read_runtime_values(
