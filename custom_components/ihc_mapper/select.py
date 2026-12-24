@@ -373,7 +373,7 @@ class IHCOutputSlaveLabelSelect(CoordinatorEntity, SelectEntity):
                 and self.hass.services.has_service(domain, "turn_off")
             ):
                 continue
-            registry_entry = er.async_get(self.hass).entities.get(entity_id)
+            registry_entry = er.async_get(self.hass).async_get(entity_id)
             if registry_entry is not None and registry_entry.disabled_by is not None:
                 continue
             state = self.hass.states.get(entity_id)
