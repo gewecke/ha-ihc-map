@@ -7,7 +7,6 @@ from homeassistant.components.select import SelectEntity
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import EntityCategory
 from homeassistant.core import (
-    EVENT_STATE_CHANGED,
     Event,
     HomeAssistant,
     callback,
@@ -226,7 +225,7 @@ class IHCOutputSlaveLabelSelect(CoordinatorEntity, SelectEntity):
         self._resource = resource
         self._is_dimmable = is_dimmable
         self._none_option = "No slave label"
-        self._attr_unique_id = f"ihc_output_slave_label_{resource.id}"
+        self._attr_unique_id = f"ihc_output_light_slave_{resource.id}"
         self._attr_name = f"Slave label for {resource.name}"
         device_kind = "functionblock" if element_kind == "function_block" else element_kind
         self._attr_device_info = DeviceInfo(
@@ -306,11 +305,6 @@ class IHCOutputSlaveLabelSelect(CoordinatorEntity, SelectEntity):
                 EVENT_LABEL_REGISTRY_UPDATED, self._async_label_registry_changed
             )
         )
-        self.async_on_remove(
-            self.hass.bus.async_listen(
-                EVENT_STATE_CHANGED, self._async_endpoint_state_changed
-            )
-        )
         await self._async_refresh_label_targets(sync_current=True)
 
     @callback
@@ -346,39 +340,6 @@ class IHCOutputSlaveLabelSelect(CoordinatorEntity, SelectEntity):
             self._async_refresh_label_targets(sync_current=True)
         )
         self.async_write_ha_state()
-
-    @callback
-    def _async_endpoint_state_changed(self, event: Event) -> None:
-        """Recheck brightness support when a cached endpoint changes state."""
-        label_id = self._selected_label_id
-        if label_id is None:
-            return
-        entity_id = event.data.get("entity_id")
-        cached = self._runtime.slave_targets_by_label.get(label_id, {})
-        if entity_id not in cached:
-            return
-        old_state = event.data.get("old_state")
-        new_state = event.data.get("new_state")
-        old_modes = (
-            old_state.attributes.get("supported_color_modes")
-            if old_state is not None
-            else None
-        )
-        new_modes = (
-            new_state.attributes.get("supported_color_modes")
-            if new_state is not None
-            else None
-        )
-        old_brightness = (
-            old_state is not None and ATTR_BRIGHTNESS in old_state.attributes
-        )
-        new_brightness = (
-            new_state is not None and ATTR_BRIGHTNESS in new_state.attributes
-        )
-        if (old_modes, old_brightness) != (new_modes, new_brightness):
-            self.hass.async_create_task(
-                self._async_refresh_label_targets(sync_current=True)
-            )
 
     async def _async_refresh_label_targets(self, *, sync_current: bool) -> None:
         """Resolve, qualify, and cache every current member of the selected label."""
