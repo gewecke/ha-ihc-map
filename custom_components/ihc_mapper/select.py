@@ -474,6 +474,15 @@ class IHCOutputSlaveLabelSelect(CoordinatorEntity, SelectEntity):
         self, targets: dict[str, str], source_value: int | bool
     ) -> None:
         """Batch commands to every qualified target endpoint."""
+        registry = er.async_get(self.hass)
+        unique_id = f"ihc_output_{self._resource.id}"
+        for domain in ("light", "switch", "fan", "valve", "siren", "sensor", "binary_sensor"):
+            source_id = registry.async_get_entity_id(domain, DOMAIN, unique_id)
+            if source_id is not None:
+                source = registry.async_get(source_id)
+                if source is not None and source.disabled_by is not None:
+                    return
+
         calls: dict[tuple[str, str, int | None], list[str]] = {}
         for entity_id, capability in targets.items():
             state = self.hass.states.get(entity_id)
