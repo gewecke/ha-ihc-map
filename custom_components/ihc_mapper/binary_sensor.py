@@ -17,6 +17,7 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from . import IHCMapRuntimeData
 from .const import BINARY_SENSOR_PRODUCT_IDS, DOMAIN
+from .coordinator import IHCResourceCoordinatorEntity
 from .controller import (
     IHCElement,
     IHCFunctionBlockResource,
@@ -176,7 +177,7 @@ def _binary_inputs(
     return result
 
 
-class IHCProductBinarySensor(CoordinatorEntity, BinarySensorEntity):
+class IHCProductBinarySensor(IHCResourceCoordinatorEntity, BinarySensorEntity):
     """A Boolean IHC product input with a stable resource based ID."""
 
     _attr_has_entity_name = True
@@ -191,6 +192,7 @@ class IHCProductBinarySensor(CoordinatorEntity, BinarySensorEntity):
         """Initialize a binary sensor for one IHC input resource."""
         super().__init__(runtime.input_coordinator)
         self._input = input_resource
+        self._track_coordinator_resource(input_resource.id)
         self._inverted = description.inverted
         self._attr_device_class = description.device_class
         self._attr_unique_id = f"ihc_input_{input_resource.id}"
