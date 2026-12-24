@@ -365,18 +365,31 @@ class IHCOutputSlaveLabelSelect(CoordinatorEntity, SelectEntity):
             self.hass, TargetSelection({"label_id": label_id}), expand_group=False
         )
         entity_ids = selected.referenced | selected.indirectly_referenced
-        targets: dict[str, bool] = {}
+        targets: dict[str, str] = {}
         for entity_id in entity_ids:
             domain = entity_id.partition(".")[0]
+            registry_entry = er.async_get(self.hass).async_get(entity_id)
+            if registry_entry is not None and registry_entry.disabled_by is not None:
+                continue
+            state = self.hass.states.get(entity_id)
+            if domain in {"number", "input_number"}:
+                if state is None or not self.hass.services.has_service(
+                    domain, "set_value"
+                ):
+                    continue
+                try:
+                    minimum = float(state.attributes["min"])
+                    maximum = float(state.attributes["max"])
+                except (KeyError, TypeError, ValueError):
+                    continue
+                if minimum <= 0 and maximum >= 100:
+                    targets[entity_id] = "value"
+                continue
             if not (
                 self.hass.services.has_service(domain, "turn_on")
                 and self.hass.services.has_service(domain, "turn_off")
             ):
                 continue
-            registry_entry = er.async_get(self.hass).async_get(entity_id)
-            if registry_entry is not None and registry_entry.disabled_by is not None:
-                continue
-            state = self.hass.states.get(entity_id)
             supported_modes = (
                 state.attributes.get("supported_color_modes") or ()
                 if state is not None
@@ -392,7 +405,7 @@ class IHCOutputSlaveLabelSelect(CoordinatorEntity, SelectEntity):
                     )
                 )
             )
-            targets[entity_id] = brightness
+            targets[entity_id] = "brightness" if brightness else "on_off"
         self._runtime.slave_targets_by_label[label_id] = targets
         if sync_current and (source_value := self._current_source_value()) is not None:
             await self._async_sync_targets(targets, source_value)
@@ -450,17 +463,32 @@ class IHCOutputSlaveLabelSelect(CoordinatorEntity, SelectEntity):
             )
 
     async def _async_sync_targets(
-        self, targets: dict[str, bool], source_value: int | bool
+        self, targets: dict[str, str], source_value: int | bool
     ) -> None:
         """Batch commands to every qualified target endpoint."""
         calls: dict[tuple[str, str, int | None], list[str]] = {}
-        for entity_id, supports_brightness in targets.items():
+        for entity_id, capability in targets.items():
             state = self.hass.states.get(entity_id)
             if state is None or state.state in {"unknown", "unavailable"}:
                 continue
             domain = entity_id.partition(".")[0]
             brightness: int | None = None
-            if self._is_dimmable and supports_brightness and domain == "light":
+            if capability == "value":
+                if not self._is_dimmable:
+                    continue
+                level = int(source_value)
+                try:
+                    if float(state.state) == level:
+                        continue
+                except ValueError:
+                    pass
+                calls.setdefault((domain, "set_value", level), []).append(entity_id)
+                continue
+            if (
+                self._is_dimmable
+                and capability == "brightness"
+                and domain == "light"
+            ):
                 level = int(source_value)
                 if level == 0:
                     if state.state == "off":
@@ -481,10 +509,12 @@ class IHCOutputSlaveLabelSelect(CoordinatorEntity, SelectEntity):
                 service = "turn_on" if desired_on else "turn_off"
             calls.setdefault((domain, service, brightness), []).append(entity_id)
 
-        for (domain, service, brightness), entity_ids in calls.items():
+        for (domain, service, value), entity_ids in calls.items():
             service_data: dict[str, object] = {ATTR_ENTITY_ID: entity_ids}
-            if brightness is not None:
-                service_data[ATTR_BRIGHTNESS] = brightness
+            if service == "set_value":
+                service_data["value"] = value
+            elif value is not None:
+                service_data[ATTR_BRIGHTNESS] = value
             await self.hass.services.async_call(
                 domain, service, service_data, blocking=False
             )
