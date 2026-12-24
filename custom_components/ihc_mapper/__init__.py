@@ -524,6 +524,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         _LOGGER,
         name=f"{DOMAIN} wireless diagnostics",
         config_entry=entry,
+        always_update=False,
         update_method=async_update_wireless,
         update_interval=timedelta(seconds=60) if wireless_serials else None,
     )
@@ -547,6 +548,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         _LOGGER,
         name=f"{DOMAIN} outputs",
         config_entry=entry,
+        always_update=False,
         update_method=async_update_outputs,
         # Controller notifications update states immediately. Keep a slow
         # refresh as a fallback in case the notification channel is interrupted.
@@ -582,6 +584,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         _LOGGER,
         name=f"{DOMAIN} inputs",
         config_entry=entry,
+        always_update=False,
         update_method=async_update_inputs,
     )
     entry.async_on_unload(input_coordinator.async_shutdown)
@@ -608,6 +611,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         _LOGGER,
         name=f"{DOMAIN} function-block settings",
         config_entry=entry,
+        always_update=False,
         update_method=async_update_settings,
         update_interval=timedelta(seconds=30) if settings_ids else None,
     )
@@ -649,6 +653,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         _LOGGER,
         name=f"{DOMAIN} resource traffic",
         config_entry=entry,
+        always_update=False,
         update_method=async_update_traffic,
         update_interval=timedelta(seconds=30),
     )
