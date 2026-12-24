@@ -8,6 +8,8 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import ATTR_ENTITY_ID, EntityCategory
 from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import area_registry as ar
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er, label_registry
 from homeassistant.helpers.area_registry import EVENT_AREA_REGISTRY_UPDATED
 from homeassistant.helpers.device_registry import EVENT_DEVICE_REGISTRY_UPDATED
@@ -370,10 +372,7 @@ class IHCOutputSlaveLabelSelect(CoordinatorEntity, SelectEntity):
             self.async_write_ha_state()
             return
 
-        selected = async_extract_referenced_entity_ids(
-            self.hass, TargetSelection({"label_id": label_id}), expand_group=False
-        )
-        entity_ids = selected.referenced | selected.indirectly_referenced
+        entity_ids = _label_entity_ids(self.hass, label_id)
         targets: dict[str, str] = {}
         for entity_id in entity_ids:
             domain = entity_id.partition(".")[0]
@@ -527,6 +526,50 @@ class IHCOutputSlaveLabelSelect(CoordinatorEntity, SelectEntity):
             await self.hass.services.async_call(
                 domain, service, service_data, blocking=False
             )
+
+
+def _label_entity_ids(hass: HomeAssistant, label_id: str) -> set[str]:
+    """Resolve label members, including hidden entities."""
+    selected = async_extract_referenced_entity_ids(
+        hass, TargetSelection({"label_id": label_id}), expand_group=False
+    )
+    entity_ids = selected.referenced | selected.indirectly_referenced
+    entities = er.async_get(hass).entities
+    devices = dr.async_get(hass)
+    areas = ar.async_get(hass).areas
+
+    # Home Assistant's target resolver omits hidden entities during expansion.
+    # Include them here while retaining its filtering of secondary entities
+    # reached through a device or area. Disabled entries are filtered later.
+    entity_ids.update(
+        entry.entity_id for entry in entities.get_entries_for_label(label_id)
+    )
+    for device in dr.async_entries_for_label(devices, label_id):
+        device_ids = {device.id}
+        device_ids.update(
+            child.id for child in dr.async_entries_for_parent_device(devices, device.id)
+        )
+        for device_id in device_ids:
+            entity_ids.update(
+                entry.entity_id
+                for entry in entities.get_entries_for_device_id(device_id)
+                if entry.hidden_by is not None and entry.entity_category is None
+            )
+    for area in areas.get_areas_for_label(label_id):
+        entity_ids.update(
+            entry.entity_id
+            for entry in entities.get_entries_for_area_id(area.id)
+            if entry.hidden_by is not None and entry.entity_category is None
+        )
+        for device in dr.async_entries_for_area(devices, area.id):
+            entity_ids.update(
+                entry.entity_id
+                for entry in entities.get_entries_for_device_id(device.id)
+                if entry.hidden_by is not None
+                and entry.entity_category is None
+                and not entry.area_id
+            )
+    return entity_ids
 
 
 def _source_level(value: object) -> int | None:
