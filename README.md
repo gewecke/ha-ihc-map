@@ -167,6 +167,8 @@ a device or area label follow Home Assistant's label target expansion.
 - Dimmable IHC outputs send brightness to light endpoints that support it.
   At level zero, the target turns off. At a nonzero level, it turns on at that
   brightness.
+- Dimmable IHC outputs send the IHC percentage from 0 to 100 to number and
+  input number endpoints whose configured range includes that full range.
 - Dimmable IHC outputs send on/off to endpoints that do not support brightness.
 
 The IHC output is the master. Commands made directly to a slave endpoint do
