@@ -480,7 +480,11 @@ class IHCOutputSlaveLabelSelect(CoordinatorEntity, SelectEntity):
             source_id = registry.async_get_entity_id(domain, DOMAIN, unique_id)
             if source_id is not None:
                 source = registry.async_get(source_id)
-                if source is not None and source.disabled_by is not None:
+                if (
+                    source is not None
+                    and source.config_entry_id == self._entry.entry_id
+                    and source.disabled_by is not None
+                ):
                     return
 
         calls: dict[tuple[str, str, int | None], list[str]] = {}
