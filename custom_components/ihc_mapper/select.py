@@ -420,11 +420,11 @@ class IHCOutputSlaveLabelSelect(CoordinatorEntity, SelectEntity):
     @callback
     def _handle_coordinator_update(self) -> None:
         """Follow IHC source changes by using the already qualified target cache."""
-        super()._handle_coordinator_update()
         source_value = self._current_source_value()
         if source_value is None or source_value == self._last_source_value:
             return
         self._last_source_value = source_value
+        super()._handle_coordinator_update()
         label_id = self._selected_label_id
         targets = (
             self._runtime.slave_targets_by_label.get(label_id, {})
