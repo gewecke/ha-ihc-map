@@ -23,7 +23,7 @@ from .const import (
     VALVE_PRODUCT_IDS,
 )
 from .controller import IHCFunctionBlockResource, IHCFunctionBlockSetting, IHCOutput
-from .coordinator import publish_runtime_value
+from .coordinator import IHCResourceCoordinatorEntity, publish_runtime_value
 from .fb_settings import BOOLEAN_TYPES, write_function_block_setting
 from .visibility import (
     function_block_input_is_pulse,
@@ -314,7 +314,7 @@ class IHCFunctionBlockInputSwitch(CoordinatorEntity, SwitchEntity):
 
 
 
-class IHCFunctionBlockSettingSwitch(CoordinatorEntity, SwitchEntity):
+class IHCFunctionBlockSettingSwitch(IHCResourceCoordinatorEntity, SwitchEntity):
     """Writable Boolean function-block configuration setting."""
 
     _attr_has_entity_name = True
@@ -331,6 +331,7 @@ class IHCFunctionBlockSettingSwitch(CoordinatorEntity, SwitchEntity):
         super().__init__(runtime.settings_coordinator)
         self._runtime = runtime
         self._setting = setting
+        self._track_coordinator_resource(setting.id)
         self._attr_unique_id = f"ihc_setting_{setting.id}"
         self._attr_name = setting.name
         self._attr_device_info = DeviceInfo(
