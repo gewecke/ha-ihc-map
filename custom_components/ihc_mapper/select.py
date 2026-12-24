@@ -308,7 +308,7 @@ class IHCOutputSlaveLabelSelect(CoordinatorEntity, SelectEntity):
     def _async_registry_changed(self, event: Event) -> None:
         """Rebuild the selected label cache after a membership change."""
         self.hass.async_create_task(
-            self._async_refresh_label_targets(sync_current=True)
+            self._async_refresh_label_targets(sync_current=True, force=True)
         )
         self.async_write_ha_state()
 
@@ -338,10 +338,17 @@ class IHCOutputSlaveLabelSelect(CoordinatorEntity, SelectEntity):
         )
         self.async_write_ha_state()
 
-    async def _async_refresh_label_targets(self, *, sync_current: bool) -> None:
+    async def _async_refresh_label_targets(
+        self, *, sync_current: bool, force: bool = False
+    ) -> None:
         """Resolve, qualify, and cache every current member of the selected label."""
         label_id = self._selected_label_id
         if label_id is None:
+            return
+        cached_targets = self._runtime.slave_targets_by_label.get(label_id)
+        if cached_targets is not None and not force:
+            if sync_current and (source_value := self._current_source_value()) is not None:
+                await self._async_sync_targets(cached_targets, source_value)
             return
         label = label_registry.async_get(self.hass).async_get_label(label_id)
         if label is None:
@@ -452,7 +459,7 @@ class IHCOutputSlaveLabelSelect(CoordinatorEntity, SelectEntity):
             },
         )
         if label_id is not None:
-            await self._async_refresh_label_targets(sync_current=False)
+            await self._async_refresh_label_targets(sync_current=False, force=True)
         self.async_write_ha_state()
         source_value = self._current_source_value()
         self._last_source_value = source_value
