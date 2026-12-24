@@ -554,15 +554,28 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     )
     entry.async_on_unload(output_coordinator.async_shutdown)
 
+    try:
+        initial_runtime_values = await hass.async_add_executor_job(
+            read_runtime_values, controller, input_ids | output_ids
+        )
+    except Exception as err:  # noqa: BLE001
+        _LOGGER.exception("Unable to read initial IHC runtime values")
+        raise ConfigEntryNotReady("Unable to read IHC runtime values") from err
+
+    input_snapshot = {
+        resource_id: value
+        for resource_id, value in initial_runtime_values.items()
+        if resource_id in input_ids
+    }
+
     async def async_update_inputs() -> dict[int, bool | int | float]:
-        """Read an initial state snapshot for product input resources."""
+        """Read an input snapshot if a future refresh is explicitly requested."""
         try:
-            values = await hass.async_add_executor_job(
+            return await hass.async_add_executor_job(
                 read_runtime_values, controller, input_ids
             )
         except Exception as err:  # noqa: BLE001
             raise UpdateFailed("Unable to read IHC product inputs") from err
-        return values
 
     input_coordinator = DataUpdateCoordinator(
         hass,
@@ -572,10 +585,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         update_method=async_update_inputs,
     )
     entry.async_on_unload(input_coordinator.async_shutdown)
-    if input_ids:
-        await input_coordinator.async_config_entry_first_refresh()
-    if output_ids:
-        await output_coordinator.async_config_entry_first_refresh()
+    input_coordinator.async_set_updated_data(input_snapshot)
+    output_coordinator.async_set_updated_data(
+        {
+            resource_id: value
+            for resource_id, value in initial_runtime_values.items()
+            if resource_id in output_ids
+        }
+    )
+
     async def async_update_settings() -> dict[int, bool | int | float | str]:
         """Read current function-block settings through IHC's config channel."""
         try:
@@ -813,6 +831,14 @@ def _enabled_resource_ids(
 ) -> set[int]:
     """Filter resources using existing registry enablement and entity defaults."""
     registry = er.async_get(hass)
+    entries_by_unique_id: dict[str, list[er.RegistryEntry]] = {}
+    for entity in registry.entities.values():
+        if (
+            entity.platform == DOMAIN
+            and entity.config_entry_id == entry.entry_id
+        ):
+            entries_by_unique_id.setdefault(entity.unique_id, []).append(entity)
+
     enabled: set[int] = set()
     for resource_id in resource_ids:
         unique_ids = {
@@ -820,10 +846,8 @@ def _enabled_resource_ids(
         }
         entries = [
             entity
-            for entity in registry.entities.values()
-            if entity.platform == DOMAIN
-            and entity.config_entry_id == entry.entry_id
-            and entity.unique_id in unique_ids
+            for unique_id in unique_ids
+            for entity in entries_by_unique_id.get(unique_id, ())
         ]
         if entries:
             if any(entity.disabled_by is None for entity in entries):
@@ -831,6 +855,7 @@ def _enabled_resource_ids(
         elif default_enabled:
             enabled.add(resource_id)
     return enabled
+
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
