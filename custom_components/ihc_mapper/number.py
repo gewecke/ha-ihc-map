@@ -24,7 +24,7 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from . import IHCMapRuntimeData
 from .const import DOMAIN
 from .controller import IHCFunctionBlockResource, IHCFunctionBlockSetting
-from .coordinator import publish_runtime_value
+from .coordinator import IHCResourceCoordinatorEntity, publish_runtime_value
 from .fb_settings import (
     DURATION_TYPES,
     INTEGER_TYPES as SETTING_INTEGER_TYPES,
@@ -154,7 +154,7 @@ class IHCFunctionBlockInputNumber(CoordinatorEntity, NumberEntity):
         publish_runtime_value(self.coordinator, self._resource.id, value_to_set)
 
 
-class IHCFunctionBlockSettingNumber(CoordinatorEntity, NumberEntity):
+class IHCFunctionBlockSettingNumber(IHCResourceCoordinatorEntity, NumberEntity):
     """Writable scalar function-block configuration setting."""
 
     _attr_has_entity_name = True
@@ -171,6 +171,7 @@ class IHCFunctionBlockSettingNumber(CoordinatorEntity, NumberEntity):
         super().__init__(runtime.settings_coordinator)
         self._runtime = runtime
         self._setting = setting
+        self._track_coordinator_resource(setting.id)
         self._attr_unique_id = f"ihc_setting_{setting.id}"
         self._attr_name = setting.name
         self._attr_device_info = DeviceInfo(
