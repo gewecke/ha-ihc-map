@@ -18,6 +18,7 @@ from homeassistant.core import EVENT_CALL_SERVICE, Event, HomeAssistant, Service
 from homeassistant.exceptions import ConfigEntryNotReady
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers import label_registry as lr
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
 from ihcsdk.ihccontroller import IHCController
@@ -26,7 +27,7 @@ from .const import (
     BINARY_SENSOR_PRODUCT_IDS,
     BUTTON_PRODUCT_IDS,
     CONF_AREA_MAPPINGS,
-    CONF_FUNCTION_BLOCK_LIGHT_TARGETS,
+    CONF_SLAVE_LABEL_TARGETS,
     CONF_FUNCTION_BLOCK_ROLE_OVERRIDES,
     CONF_PRODUCT_ENTITY_OVERRIDES,
     DOMAIN,
@@ -140,8 +141,9 @@ class IHCMapRuntimeData:
     role_setting_ids: set[int]
     function_block_role_overrides: dict[int, str]
     product_entity_overrides: dict[int, str]
-    function_block_light_targets: dict[int, str]
+    slave_label_targets: dict[int, str]
     function_block_light_outputs: set[int]
+    slave_targets_by_label: dict[str, dict[str, bool]] = field(default_factory=dict)
     controller_write_executor: ThreadPoolExecutor
     hcs_metadata_detected: bool = False
     hcs_product_preferences_applied: bool = False
@@ -653,10 +655,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         project,
         entry.options.get(CONF_PRODUCT_ENTITY_OVERRIDES, {}),
     )
-    function_block_light_targets = _valid_function_block_light_targets(
+    available_label_ids = {
+        label.label_id for label in lr.async_get(hass).async_list_labels()
+    }
+    slave_label_targets = _valid_slave_label_targets(
         project,
-        entry.options.get(CONF_FUNCTION_BLOCK_LIGHT_TARGETS, {}),
+        entry.options.get(CONF_SLAVE_LABEL_TARGETS, {}),
         function_block_light_outputs,
+        available_label_ids,
     )
     entry.runtime_data = IHCMapRuntimeData(
         controller,
@@ -672,7 +678,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         role_setting_ids,
         function_block_role_overrides,
         product_entity_overrides,
-        function_block_light_targets,
+        slave_label_targets,
         function_block_light_outputs,
         ThreadPoolExecutor(max_workers=1, thread_name_prefix="ihc-command"),
         hcs_metadata_detected=(
@@ -904,12 +910,13 @@ def _valid_role_overrides(
 
 
 
-def _valid_function_block_light_targets(
+def _valid_slave_label_targets(
     project: IHCRunningProject,
     stored: object,
     selected_light_outputs: set[int],
+    label_ids: set[str],
 ) -> dict[int, str]:
-    """Keep light links for current product and function-block light outputs."""
+    """Keep label assignments for current product and function-block outputs."""
     if not isinstance(stored, dict):
         return {}
     valid_sources = {
@@ -932,19 +939,17 @@ def _valid_function_block_light_targets(
         in {"dataline_output", "airlink_relay", "airlink_dimming"}
     )
     result: dict[int, str] = {}
-    for raw_id, target in stored.items():
+    for raw_id, label_id in stored.items():
         try:
             resource_id = int(raw_id)
         except (TypeError, ValueError):
             continue
         if (
             resource_id in valid_sources
-            and isinstance(target, str)
-            and target.split(".", 1)[0] in {"light", "switch"}
-            and len(target.split(".")) == 2
-            and target.split(".", 1)[1]
+            and isinstance(label_id, str)
+            and label_id in label_ids
         ):
-            result[resource_id] = target
+            result[resource_id] = label_id
     return result
 
 
