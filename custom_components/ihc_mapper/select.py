@@ -452,44 +452,41 @@ class IHCOutputSlaveLabelSelect(CoordinatorEntity, SelectEntity):
     async def _async_sync_targets(
         self, targets: dict[str, bool], source_value: int | bool
     ) -> None:
-        """Send the current IHC value to every qualified target endpoint."""
+        """Batch commands to every qualified target endpoint."""
+        calls: dict[tuple[str, str, int | None], list[str]] = {}
         for entity_id, supports_brightness in targets.items():
             state = self.hass.states.get(entity_id)
             if state is None or state.state in {"unknown", "unavailable"}:
                 continue
             domain = entity_id.partition(".")[0]
+            brightness: int | None = None
             if self._is_dimmable and supports_brightness and domain == "light":
                 level = int(source_value)
                 if level == 0:
-                    if state.state != "off":
-                        await self.hass.services.async_call(
-                            domain,
-                            "turn_off",
-                            {ATTR_ENTITY_ID: entity_id},
-                            blocking=False,
-                        )
+                    if state.state == "off":
+                        continue
+                    service = "turn_off"
                 else:
                     brightness = ihc_level_to_brightness(level)
                     if (
-                        state.state != "on"
-                        or state.attributes.get(ATTR_BRIGHTNESS) != brightness
+                        state.state == "on"
+                        and state.attributes.get(ATTR_BRIGHTNESS) == brightness
                     ):
-                        await self.hass.services.async_call(
-                            domain,
-                            "turn_on",
-                            {ATTR_ENTITY_ID: entity_id, ATTR_BRIGHTNESS: brightness},
-                            blocking=False,
-                        )
-                continue
+                        continue
+                    service = "turn_on"
+            else:
+                desired_on = bool(source_value)
+                if (state.state == "on") == desired_on:
+                    continue
+                service = "turn_on" if desired_on else "turn_off"
+            calls.setdefault((domain, service, brightness), []).append(entity_id)
 
-            desired_on = bool(source_value)
-            if (state.state == "on") == desired_on:
-                continue
+        for (domain, service, brightness), entity_ids in calls.items():
+            service_data: dict[str, object] = {ATTR_ENTITY_ID: entity_ids}
+            if brightness is not None:
+                service_data[ATTR_BRIGHTNESS] = brightness
             await self.hass.services.async_call(
-                domain,
-                "turn_on" if desired_on else "turn_off",
-                {ATTR_ENTITY_ID: entity_id},
-                blocking=False,
+                domain, service, service_data, blocking=False
             )
 
 
