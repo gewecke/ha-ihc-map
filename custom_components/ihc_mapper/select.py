@@ -2,25 +2,34 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
-
 from homeassistant.components.light import ATTR_BRIGHTNESS
 from homeassistant.components.select import SelectEntity
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import ATTR_ENTITY_ID, EntityCategory
-from homeassistant.core import EVENT_STATE_CHANGED, Event, HomeAssistant, callback
+from homeassistant.const import EntityCategory
+from homeassistant.core import (
+    EVENT_STATE_CHANGED,
+    Event,
+    HomeAssistant,
+    callback,
+)
+from homeassistant.helpers.target import (
+    TargetSelection,
+    async_extract_referenced_entity_ids,
+)
+from homeassistant.helpers.area_registry import EVENT_AREA_REGISTRY_UPDATED
+from homeassistant.helpers.device_registry import EVENT_DEVICE_REGISTRY_UPDATED
+from homeassistant.helpers.entity_registry import EVENT_ENTITY_REGISTRY_UPDATED
+from homeassistant.helpers.label_registry import EVENT_LABEL_REGISTRY_UPDATED
 from homeassistant.exceptions import HomeAssistantError
-from homeassistant.helpers import area_registry, entity_registry as er
+from homeassistant.helpers import label_registry
 from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
-from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from . import IHCMapRuntimeData
 from .const import (
-    CONF_FUNCTION_BLOCK_LIGHT_TARGETS,
+    CONF_SLAVE_LABEL_TARGETS,
     DOMAIN,
-    OUTLET_PRODUCT_IDS,
 )
 from .controller import (
     IHCFunctionBlockResource,
@@ -51,14 +60,13 @@ async def async_setup_entry(
         and (setting.resource_type != "resource_enum" or setting.enum_choices)
     )
     async_add_entities(
-        IHCOutputSlaveLightGroupSelect(
+        IHCOutputSlaveLabelSelect(
             runtime,
             entry,
             element.kind,
             element.id,
             resource,
             is_dimmable=True,
-            allow_switch_groups=True,
         )
         for location in runtime.project.locations
         for element in location.elements
@@ -68,14 +76,13 @@ async def async_setup_entry(
         and resource.resource_type == "resource_light_level"
     )
     async_add_entities(
-        IHCOutputSlaveLightGroupSelect(
+        IHCOutputSlaveLabelSelect(
             runtime,
             entry,
             element.kind,
             element.id,
             resource,
             is_dimmable=False,
-            allow_switch_groups=True,
         )
         for location in runtime.project.locations
         for element in location.elements
@@ -86,14 +93,13 @@ async def async_setup_entry(
         and runtime.function_block_output_is_light(resource)
     )
     async_add_entities(
-        IHCOutputSlaveLightGroupSelect(
+        IHCOutputSlaveLabelSelect(
             runtime,
             entry,
             element.kind,
             element.id,
             output,
             is_dimmable=output.resource_type == "airlink_dimming",
-            allow_switch_groups=True,
         )
         for location in runtime.project.locations
         for element in location.elements
@@ -101,25 +107,6 @@ async def async_setup_entry(
         for output in element.outputs
         if output.resource_type
         in {"dataline_output", "airlink_relay", "airlink_dimming"}
-        and runtime.product_output_is_light(element, output)
-    )
-    async_add_entities(
-        IHCOutputSlaveLightGroupSelect(
-            runtime,
-            entry,
-            element.kind,
-            element.id,
-            output,
-            is_dimmable=False,
-            allow_switch_groups=True,
-        )
-        for location in runtime.project.locations
-        for element in location.elements
-        if element.kind == "product"
-        and (element.product_identifier or "").lower() in OUTLET_PRODUCT_IDS
-        for output in element.outputs
-        if output.resource_type in {"dataline_output", "airlink_relay"}
-        and not runtime.product_output_is_light(element, output)
     )
 
 
@@ -211,13 +198,12 @@ class IHCFunctionBlockSettingSelect(CoordinatorEntity, SelectEntity):
         await self.coordinator.async_request_refresh()
 
 
-
-class IHCOutputSlaveLightGroupSelect(CoordinatorEntity, SelectEntity):
-    """Choose one HA group to follow an IHC output."""
+class IHCOutputSlaveLabelSelect(CoordinatorEntity, SelectEntity):
+    """Choose a Home Assistant label to follow one IHC output."""
 
     _attr_has_entity_name = True
     _attr_entity_category = EntityCategory.CONFIG
-    _attr_icon = "mdi:lightbulb-arrow-right"
+    _attr_icon = "mdi:tag-arrow-right"
 
     def __init__(
         self,
@@ -228,94 +214,57 @@ class IHCOutputSlaveLightGroupSelect(CoordinatorEntity, SelectEntity):
         resource: IHCOutput | IHCFunctionBlockResource,
         *,
         is_dimmable: bool,
-        allow_switch_groups: bool = False,
     ) -> None:
-        """Create a device-scoped target selector for one IHC output."""
+        """Create a device-scoped label selector for one IHC output."""
         super().__init__(runtime.output_coordinator)
         self._runtime = runtime
         self._entry = entry
         self._resource = resource
         self._is_dimmable = is_dimmable
-        self._allow_switch_groups = allow_switch_groups
-        self._none_option = (
-            "No slave group" if allow_switch_groups else "No slave light group"
-        )
-        self._attr_unique_id = f"ihc_output_light_slave_{resource.id}"
-        self._attr_name = (
-            f"Slave group for {resource.name}"
-            if allow_switch_groups
-            else f"Slave light group for {resource.name}"
-        )
-        device_kind = (
-            "functionblock" if element_kind == "function_block" else element_kind
-        )
+        self._none_option = "No slave label"
+        self._attr_unique_id = f"ihc_output_slave_label_{resource.id}"
+        self._attr_name = f"Slave label for {resource.name}"
+        device_kind = "functionblock" if element_kind == "function_block" else element_kind
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, f"ihc_{device_kind}_{element_id}")}
         )
         self._last_source_value: int | bool | None = None
-        self._target_listener_remove: Callable[[], None] | None = None
 
     @property
     def suggested_object_id(self) -> str:
         """Keep the selector tied to the stable IHC output resource ID."""
         return self._attr_unique_id
 
-    def _target_labels(self) -> dict[str, str]:
-        """Return HA light groups as label to entity ID."""
-        registry = er.async_get(self.hass)
-        areas = area_registry.async_get(self.hass)
-        candidates: list[tuple[str, str]] = []
-        target_domains = ("light", "switch") if self._allow_switch_groups else ("light",)
-        for domain in target_domains:
-            for state in self.hass.states.async_all(domain):
-                # The HA group entity is the target. Leave its members and
-                # their domains to Home Assistant's group implementation.
-                if ATTR_ENTITY_ID not in state.attributes:
-                    continue
+    @property
+    def _selected_label_id(self) -> str | None:
+        """Return the selected HA label ID for this output."""
+        return self._runtime.slave_label_targets.get(self._resource.id)
 
-                label = state.name or state.entity_id
-                registry_entry = registry.async_get(state.entity_id)
-                if registry_entry is not None and registry_entry.area_id is not None:
-                    area = areas.async_get_area(registry_entry.area_id)
-                    if area is not None:
-                        label = f"{label} — {area.name}"
-                candidates.append((label, state.entity_id))
-
-        counts: dict[str, int] = {}
-        for label, _ in candidates:
-            counts[label] = counts.get(label, 0) + 1
-
-        labels = {
-            (
-                f"{label} ({entity_id})"
-                if counts[label] > 1 or label == self._none_option
-                else label
-            ): entity_id
-            for label, entity_id in sorted(
-                candidates, key=lambda item: item[0].casefold()
-            )
+    @property
+    def _label_names(self) -> dict[str, str]:
+        """Return current label names mapped to their stable IDs."""
+        registry = label_registry.async_get(self.hass)
+        return {
+            label.name: label.label_id
+            for label in registry.async_list_labels()
         }
-        selected = self._runtime.function_block_light_targets.get(self._resource.id)
-        if selected is not None and selected not in labels.values():
-            labels[f"Unavailable group ({selected})"] = selected
-        return labels
 
     @property
     def options(self) -> list[str]:
-        """List None plus available HA light groups."""
-        return [self._none_option, *self._target_labels()]
+        """List the no-label option and every HA label."""
+        return [self._none_option, *sorted(self._label_names, key=str.casefold)]
 
     @property
     def current_option(self) -> str:
-        """Return the chosen light group's label, or the unlinked option."""
-        target = self._runtime.function_block_light_targets.get(self._resource.id)
-        if target is None:
+        """Return the selected label name, or the unlinked option."""
+        selected = self._selected_label_id
+        if selected is None:
             return self._none_option
         return next(
             (
-                label
-                for label, entity_id in self._target_labels().items()
-                if entity_id == target
+                name
+                for name, label_id in self._label_names.items()
+                if label_id == selected
             ),
             self._none_option,
         )
@@ -330,171 +279,253 @@ class IHCOutputSlaveLightGroupSelect(CoordinatorEntity, SelectEntity):
         return None
 
     async def async_added_to_hass(self) -> None:
-        """Start following the source's current value when a mapping exists."""
+        """Resolve the selected label and follow changes to its membership."""
         await super().async_added_to_hass()
-        source_value = self._current_source_value()
-        self._last_source_value = source_value
-        target = self._runtime.function_block_light_targets.get(self._resource.id)
-        self._set_target_listener(target)
-        if source_value is not None and target is not None:
-            self.hass.async_create_task(
-                self._async_sync_target(target, source_value)
-            )
-        self.async_on_remove(self._remove_target_listener)
+        self._last_source_value = self._current_source_value()
         self.async_on_remove(
             self.hass.bus.async_listen(
-                EVENT_STATE_CHANGED, self._async_group_state_changed
+                EVENT_ENTITY_REGISTRY_UPDATED, self._async_registry_changed
             )
         )
+        self.async_on_remove(
+            self.hass.bus.async_listen(
+                EVENT_DEVICE_REGISTRY_UPDATED, self._async_registry_changed
+            )
+        )
+        self.async_on_remove(
+            self.hass.bus.async_listen(
+                EVENT_AREA_REGISTRY_UPDATED, self._async_registry_changed
+            )
+        )
+        self.async_on_remove(
+            self.hass.bus.async_listen(
+                EVENT_LABEL_REGISTRY_UPDATED, self._async_label_registry_changed
+            )
+        )
+        self.async_on_remove(
+            self.hass.bus.async_listen(
+                EVENT_STATE_CHANGED, self._async_endpoint_state_changed
+            )
+        )
+        await self._async_refresh_label_targets(sync_current=True)
+
+    @callback
+    def _async_registry_changed(self, event: Event) -> None:
+        """Rebuild the selected label cache after a membership change."""
+        self.hass.async_create_task(
+            self._async_refresh_label_targets(sync_current=True)
+        )
+        self.async_write_ha_state()
+
+    @callback
+    def _async_label_registry_changed(self, event: Event) -> None:
+        """Refresh label choices and clear a target when its label is deleted."""
+        label_id = event.data.get("label_id")
+        if (
+            event.data.get("action") == "remove"
+            and label_id == self._selected_label_id
+        ):
+            self._runtime.slave_label_targets.pop(self._resource.id, None)
+            self._runtime.slave_targets_by_label.pop(label_id, None)
+            mappings = dict(self._runtime.slave_label_targets)
+            self.hass.config_entries.async_update_entry(
+                self._entry,
+                options={
+                    **self._entry.options,
+                    CONF_SLAVE_LABEL_TARGETS: {
+                        str(resource_id): selected_label
+                        for resource_id, selected_label in mappings.items()
+                    },
+                },
+            )
+        self.hass.async_create_task(
+            self._async_refresh_label_targets(sync_current=True)
+        )
+        self.async_write_ha_state()
+
+    @callback
+    def _async_endpoint_state_changed(self, event: Event) -> None:
+        """Recheck brightness support when a cached endpoint changes state."""
+        label_id = self._selected_label_id
+        if label_id is None:
+            return
+        entity_id = event.data.get("entity_id")
+        cached = self._runtime.slave_targets_by_label.get(label_id, {})
+        if entity_id not in cached:
+            return
+        old_state = event.data.get("old_state")
+        new_state = event.data.get("new_state")
+        old_modes = (
+            old_state.attributes.get("supported_color_modes")
+            if old_state is not None
+            else None
+        )
+        new_modes = (
+            new_state.attributes.get("supported_color_modes")
+            if new_state is not None
+            else None
+        )
+        old_brightness = (
+            old_state is not None and ATTR_BRIGHTNESS in old_state.attributes
+        )
+        new_brightness = (
+            new_state is not None and ATTR_BRIGHTNESS in new_state.attributes
+        )
+        if (old_modes, old_brightness) != (new_modes, new_brightness):
+            self.hass.async_create_task(
+                self._async_refresh_label_targets(sync_current=True)
+            )
+
+    async def _async_refresh_label_targets(self, *, sync_current: bool) -> None:
+        """Resolve, qualify, and cache every current member of the selected label."""
+        label_id = self._selected_label_id
+        if label_id is None:
+            return
+        label = label_registry.async_get(self.hass).async_get_label(label_id)
+        if label is None:
+            self._runtime.slave_label_targets.pop(self._resource.id, None)
+            self._runtime.slave_targets_by_label.pop(label_id, None)
+            mappings = dict(self._runtime.slave_label_targets)
+            self.hass.config_entries.async_update_entry(
+                self._entry,
+                options={
+                    **self._entry.options,
+                    CONF_SLAVE_LABEL_TARGETS: {
+                        str(resource_id): selected_label
+                        for resource_id, selected_label in mappings.items()
+                    },
+                },
+            )
+            self.async_write_ha_state()
+            return
+
+        selected = async_extract_referenced_entity_ids(
+            self.hass, TargetSelection({"label_id": label_id}), expand_group=False
+        )
+        entity_ids = selected.referenced | selected.indirectly_referenced
+        targets: dict[str, bool] = {}
+        for entity_id in entity_ids:
+            domain = entity_id.partition(".")[0]
+            if not (
+                self.hass.services.has_service(domain, "turn_on")
+                and self.hass.services.has_service(domain, "turn_off")
+            ):
+                continue
+            state = self.hass.states.get(entity_id)
+            supported_modes = (
+                state.attributes.get("supported_color_modes", ())
+                if state is not None
+                else ()
+            )
+            brightness = (
+                domain == "light"
+                and (
+                    ATTR_BRIGHTNESS in (state.attributes if state is not None else {})
+                    or any(
+                        str(mode).lower() not in {"onoff", "unknown"}
+                        for mode in supported_modes
+                    )
+                )
+            )
+            targets[entity_id] = brightness
+        self._runtime.slave_targets_by_label[label_id] = targets
+        if sync_current and (source_value := self._current_source_value()) is not None:
+            await self._async_sync_targets(targets, source_value)
 
     @callback
     def _handle_coordinator_update(self) -> None:
-        """Follow changes to this IHC output without reacting to other outputs."""
+        """Follow IHC source changes by using the already qualified target cache."""
         super()._handle_coordinator_update()
         source_value = self._current_source_value()
         if source_value is None or source_value == self._last_source_value:
             return
         self._last_source_value = source_value
-        target = self._runtime.function_block_light_targets.get(self._resource.id)
-        if target is not None:
-            self.hass.async_create_task(
-                self._async_sync_target(target, source_value)
-            )
-
-    def _set_target_listener(self, target: str | None) -> None:
-        """Retry the initial sync when a configured target becomes available."""
-        self._remove_target_listener()
-        if target is not None:
-            self._target_listener_remove = async_track_state_change_event(
-                self.hass, [target], self._async_target_state_changed
-            )
-
-    @callback
-    def _remove_target_listener(self) -> None:
-        """Stop listening to the selected target's availability."""
-        if self._target_listener_remove is not None:
-            self._target_listener_remove()
-            self._target_listener_remove = None
-
-    @callback
-    def _async_group_state_changed(self, event: Event) -> None:
-        """Refresh target options when a light or switch group changes."""
-        entity_id = event.data.get("entity_id", "")
-        if entity_id.partition(".")[0] not in {"light", "switch"}:
-            return
-        old_state = event.data.get("old_state")
-        new_state = event.data.get("new_state")
-        old_members = (
-            old_state.attributes.get(ATTR_ENTITY_ID) if old_state is not None else None
+        label_id = self._selected_label_id
+        targets = (
+            self._runtime.slave_targets_by_label.get(label_id, {})
+            if label_id is not None
+            else {}
         )
-        new_members = (
-            new_state.attributes.get(ATTR_ENTITY_ID) if new_state is not None else None
-        )
-        if old_members != new_members and (
-            old_members is not None or new_members is not None
-        ):
-            self.async_write_ha_state()
-
-    @callback
-    def _async_target_state_changed(self, event: Event) -> None:
-        """Apply the current source value when a target becomes available."""
-        old_state = event.data.get("old_state")
-        new_state = event.data.get("new_state")
-        if (
-            new_state is None
-            or new_state.state in {"unknown", "unavailable"}
-            or (
-                old_state is not None
-                and old_state.state not in {"unknown", "unavailable"}
-            )
-        ):
-            return
-        target = self._runtime.function_block_light_targets.get(self._resource.id)
-        source_value = self._current_source_value()
-        if target == new_state.entity_id and source_value is not None:
-            self.hass.async_create_task(
-                self._async_sync_target(target, source_value)
-            )
+        self.hass.async_create_task(self._async_sync_targets(targets, source_value))
 
     async def async_select_option(self, option: str) -> None:
-        """Save the selected group and immediately apply the current IHC state."""
+        """Save the label and immediately apply the current IHC output state."""
         if option == self._none_option:
-            target = None
+            label_id = None
         else:
-            target = self._target_labels().get(option)
-            if target is None:
-                raise HomeAssistantError("Unknown HA slave group")
+            label_id = self._label_names.get(option)
+            if label_id is None:
+                raise HomeAssistantError("Unknown HA slave label")
 
-        mappings = dict(self._runtime.function_block_light_targets)
-        if target is None:
+        mappings = dict(self._runtime.slave_label_targets)
+        if label_id is None:
             mappings.pop(self._resource.id, None)
         else:
-            mappings[self._resource.id] = target
-        self._runtime.function_block_light_targets = mappings
-        self._set_target_listener(target)
-
+            mappings[self._resource.id] = label_id
+        self._runtime.slave_label_targets = mappings
         self.hass.config_entries.async_update_entry(
             self._entry,
             options={
                 **self._entry.options,
-                CONF_FUNCTION_BLOCK_LIGHT_TARGETS: {
-                    str(resource_id): entity_id
-                    for resource_id, entity_id in mappings.items()
+                CONF_SLAVE_LABEL_TARGETS: {
+                    str(resource_id): selected_label
+                    for resource_id, selected_label in mappings.items()
                 },
             },
         )
+        if label_id is not None:
+            await self._async_refresh_label_targets(sync_current=False)
         self.async_write_ha_state()
-
         source_value = self._current_source_value()
         self._last_source_value = source_value
-        if target is not None and source_value is not None:
-            await self._async_sync_target(target, source_value)
+        if source_value is not None and label_id is not None:
+            await self._async_sync_targets(
+                self._runtime.slave_targets_by_label.get(label_id, {}),
+                source_value,
+            )
 
-    async def _async_sync_target(
-        self, target: str, source_value: int | bool
+    async def _async_sync_targets(
+        self, targets: dict[str, bool], source_value: int | bool
     ) -> None:
-        """Mirror this IHC light output to the selected light group."""
-        state = self.hass.states.get(target)
-        if state is None or state.state in {"unknown", "unavailable"}:
-            return
+        """Send the current IHC value to every qualified target endpoint."""
+        for entity_id, supports_brightness in targets.items():
+            state = self.hass.states.get(entity_id)
+            if state is None or state.state in {"unknown", "unavailable"}:
+                continue
+            domain = entity_id.partition(".")[0]
+            if self._is_dimmable and supports_brightness and domain == "light":
+                level = int(source_value)
+                if level == 0:
+                    if state.state != "off":
+                        await self.hass.services.async_call(
+                            domain,
+                            "turn_off",
+                            {ATTR_ENTITY_ID: entity_id},
+                            blocking=False,
+                        )
+                else:
+                    brightness = ihc_level_to_brightness(level)
+                    if (
+                        state.state != "on"
+                        or state.attributes.get(ATTR_BRIGHTNESS) != brightness
+                    ):
+                        await self.hass.services.async_call(
+                            domain,
+                            "turn_on",
+                            {ATTR_ENTITY_ID: entity_id, ATTR_BRIGHTNESS: brightness},
+                            blocking=False,
+                        )
+                continue
 
-        if self._is_dimmable and target.split(".", 1)[0] == "light":
-            level = int(source_value)
-            if level == 0:
-                if state.state == "off":
-                    return
-                await self.hass.services.async_call(
-                    "light",
-                    "turn_off",
-                    {ATTR_ENTITY_ID: target},
-                    blocking=False,
-                )
-                return
-
-            brightness = ihc_level_to_brightness(level)
-            if (
-                state.state == "on"
-                and state.attributes.get(ATTR_BRIGHTNESS) == brightness
-            ):
-                return
+            desired_on = bool(source_value)
+            if (state.state == "on") == desired_on:
+                continue
             await self.hass.services.async_call(
-                "light",
-                "turn_on",
-                {ATTR_ENTITY_ID: target, ATTR_BRIGHTNESS: brightness},
+                domain,
+                "turn_on" if desired_on else "turn_off",
+                {ATTR_ENTITY_ID: entity_id},
                 blocking=False,
             )
-            return
-
-        if bool(source_value) == (state.state == "on"):
-            return
-        service = "turn_on" if source_value else "turn_off"
-        target_domain = target.split(".", 1)[0]
-        await self.hass.services.async_call(
-            target_domain,
-            service,
-            {ATTR_ENTITY_ID: target},
-            blocking=False,
-        )
 
 
 def _source_level(value: object) -> int | None:
