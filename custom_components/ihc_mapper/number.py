@@ -68,7 +68,7 @@ async def async_setup_entry(
     )
 
 
-class IHCFunctionBlockInputNumber(CoordinatorEntity, NumberEntity):
+class IHCFunctionBlockInputNumber(IHCResourceCoordinatorEntity, NumberEntity):
     """Writable scalar input with a stable resource based entity ID."""
 
     _attr_has_entity_name = True
@@ -84,6 +84,7 @@ class IHCFunctionBlockInputNumber(CoordinatorEntity, NumberEntity):
         super().__init__(runtime.input_coordinator)
         self._runtime = runtime
         self._resource = resource
+        self._track_coordinator_resource(resource.id)
         self._attr_unique_id = f"ihc_input_{resource.id}"
         self._attr_name = resource.name
         self._attr_entity_registry_visible_default = (
