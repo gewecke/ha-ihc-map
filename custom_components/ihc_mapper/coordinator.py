@@ -78,3 +78,23 @@ def _safe_runtime_value(value: object) -> bool | int | float | str | None:
 def _is_runtime_value(value: object) -> bool:
     """Keep fallback single-resource reads within supported scalar datatypes."""
     return _safe_runtime_value(value) is not None
+
+
+class IHCResourceCoordinatorEntity(CoordinatorEntity):
+    """Skip entity state writes when an unrelated coordinator key changes."""
+
+    def _track_coordinator_resource(self, resource_id: int | str) -> None:
+        """Remember the resource value currently represented by this entity."""
+        self._tracked_resource_id = resource_id
+        self._tracked_resource_value = (self.coordinator.data or {}).get(resource_id)
+
+    @callback
+    def _handle_coordinator_update(self) -> None:
+        """Write state only when this entity's resource value changed."""
+        resource_id = getattr(self, "_tracked_resource_id", None)
+        if resource_id is not None:
+            value = (self.coordinator.data or {}).get(resource_id)
+            if value == self._tracked_resource_value:
+                return
+            self._tracked_resource_value = value
+        super()._handle_coordinator_update()
