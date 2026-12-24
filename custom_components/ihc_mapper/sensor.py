@@ -30,6 +30,7 @@ from .controller import (
     IHCRunningProject,
     IHCWirelessStatus,
 )
+from .coordinator import IHCResourceCoordinatorEntity
 from .fb_settings import DURATION_TYPES, setting_is_writable
 from .visibility import function_block_resource_hidden_by_default
 
@@ -539,7 +540,7 @@ class IHCPrivateVariableSensor(CoordinatorEntity, SensorEntity):
         return None
 
 
-class IHCReadOnlySettingSensor(CoordinatorEntity, SensorEntity):
+class IHCReadOnlySettingSensor(IHCResourceCoordinatorEntity, SensorEntity):
     """Expose an unsupported or read-only function-block setting."""
 
     _attr_has_entity_name = True
@@ -555,6 +556,7 @@ class IHCReadOnlySettingSensor(CoordinatorEntity, SensorEntity):
         """Initialize a read-only setting entity."""
         super().__init__(runtime.settings_coordinator)
         self._setting = setting
+        self._track_coordinator_resource(setting.id)
         self._attr_unique_id = f"ihc_setting_{setting.id}"
         self._attr_name = setting.name
         self._attr_extra_state_attributes = {
