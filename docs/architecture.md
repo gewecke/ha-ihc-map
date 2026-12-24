@@ -169,6 +169,11 @@ runtime representations and value options need explicit handling.
   visible unless a function-block input is connected exclusively to
   function-block outputs or a function-block output is connected exclusively
   to function-block inputs, in which cases those entities are hidden.
+- Slave labels are resolved when the integration starts and whenever entity,
+  device, area, or label registry assignments change. Eligible on/off and
+  brightness endpoints are cached by label for fast output handling. Deleting
+  a selected label clears that output's slave assignment. Product state outputs
+  and eligible function-block light outputs can each select a label.
 - The `ihc_mapper.apply_visibility_rules` developer action reapplies current
   defaults to existing IHC Mapper entities. It changes visibility only and
   intentionally overrides manual visibility choices for those entities.
