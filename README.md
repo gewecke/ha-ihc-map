@@ -149,14 +149,17 @@ preference being applied.
 
 ## Slave labels
 
-A slave label lets an IHC product state output or an eligible function-block
-light output control one or more Home Assistant entities. Create a label in
+A slave label lets an IHC product state output, a function-block binary state
+output, or a function-block light output control one or more Home Assistant
+entities. Pulse outputs do not have slave selectors. Create a label in
 **Settings → Areas, labels & zones → Labels**, then assign it to the desired
 entities, devices, or areas.
 
 On the IHC device page, choose the label in that output's **Slave label**
-selector. Each eligible output has its own selector, and one label can be
-shared by multiple outputs. A label can contain multiple endpoints.
+selector under **Configuration**. Regular binary function-block outputs send
+on/off commands, just like binary light outputs. Each eligible output has its
+own selector, and one label can be shared by multiple outputs. A label can
+contain multiple endpoints.
 
 IHC Mapper checks the label members when Home Assistant registry changes occur.
 It caches endpoints that support on/off, or brightness when supported, so IHC
@@ -174,6 +177,7 @@ a device or area label follow Home Assistant's label target expansion.
 The IHC output is the master. Commands made directly to a slave endpoint do
 not write back to IHC. If a selected label is deleted, IHC Mapper clears that
 output's slave assignment.
+
 ## Current limitations and planned work
 
 Public function-block configuration variables are exposed as Home
