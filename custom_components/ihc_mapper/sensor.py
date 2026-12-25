@@ -182,7 +182,7 @@ RESOURCE_TRAFFIC_METRICS = (
 )
 
 
-class IHCResourceTrafficSensor(CoordinatorEntity, SensorEntity):
+class IHCResourceTrafficSensor(IHCResourceCoordinatorEntity, SensorEntity):
     """Expose local per-controller resource traffic statistics."""
 
     _attr_has_entity_name = True
@@ -202,6 +202,7 @@ class IHCResourceTrafficSensor(CoordinatorEntity, SensorEntity):
             self._attr_native_unit_of_measurement,
             total,
         ) = metric
+        self._track_coordinator_resource(self._metric_key)
         self._attr_unique_id = (
             f"ihc_controller_traffic_{entry_key}_{self._metric_key}"
         )
@@ -225,7 +226,7 @@ class IHCResourceTrafficSensor(CoordinatorEntity, SensorEntity):
         return self.coordinator.data.get(self._metric_key, 0)
 
 
-class IHCWirelessSignalSensor(CoordinatorEntity, SensorEntity):
+class IHCWirelessSignalSensor(IHCResourceCoordinatorEntity, SensorEntity):
     """Expose the controller-reported wireless signal index."""
 
     _attr_has_entity_name = True
@@ -238,6 +239,8 @@ class IHCWirelessSignalSensor(CoordinatorEntity, SensorEntity):
         """Initialize a disabled-by-default signal diagnostic."""
         super().__init__(runtime.wireless_coordinator)
         self._wireless_serial_number = element.wireless_serial_number
+        if self._wireless_serial_number is not None:
+            self._track_coordinator_resource(self._wireless_serial_number)
         self._attr_unique_id = f"ihc_rssi_{element.id}"
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, f"ihc_product_{element.id}")}
@@ -293,7 +296,7 @@ class IHCWirelessSignalSensor(CoordinatorEntity, SensorEntity):
         }
 
 
-class IHCWirelessBatterySensor(CoordinatorEntity, SensorEntity):
+class IHCWirelessBatterySensor(IHCResourceCoordinatorEntity, SensorEntity):
     """Expose a synthetic percentage from IHC's normal/low battery status."""
 
     _attr_has_entity_name = True
@@ -307,6 +310,8 @@ class IHCWirelessBatterySensor(CoordinatorEntity, SensorEntity):
         """Initialize a synthetic battery-level diagnostic for one product."""
         super().__init__(runtime.wireless_coordinator)
         self._wireless_serial_number = element.wireless_serial_number
+        if self._wireless_serial_number is not None:
+            self._track_coordinator_resource(self._wireless_serial_number)
         self._attr_unique_id = f"ihc_battery_level_{element.id}"
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, f"ihc_product_{element.id}")}

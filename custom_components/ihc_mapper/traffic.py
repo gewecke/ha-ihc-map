@@ -11,7 +11,7 @@ TrafficKind = Literal["reads", "writes", "updates"]
 
 
 class IHCResourceTraffic:
-    """Track resource value operations without adding controller requests."""
+    """Track resource value operations with local rolling counters."""
 
     def __init__(self) -> None:
         """Initialize per-connection counters and rolling activity windows."""
@@ -21,37 +21,44 @@ class IHCResourceTraffic:
             "writes": 0,
             "updates": 0,
         }
-        self._events: dict[TrafficKind, deque[tuple[float, int]]] = {
-            "reads": deque(),
-            "writes": deque(),
-            "updates": deque(),
+        self._events: dict[TrafficKind, dict[str, deque[tuple[float, int]]]] = {
+            kind: {"minute": deque(), "hour": deque()} for kind in self._totals
         }
+        self._window_totals = {
+            kind: {"minute": 0, "hour": 0} for kind in self._totals
+        }
+
+    def _prune(self, kind: TrafficKind, now: float) -> None:
+        """Remove expired activity from the rolling counters while locked."""
+        for window, duration in (("minute", 60), ("hour", 3600)):
+            events = self._events[kind][window]
+            cutoff = now - duration
+            while events and events[0][0] < cutoff:
+                _, count = events.popleft()
+                self._window_totals[kind][window] -= count
 
     def record(self, kind: TrafficKind, count: int = 1) -> None:
         """Record a batch of resource activity at the current monotonic time."""
         if count <= 0:
             return
-        now = monotonic()
         with self._lock:
+            now = monotonic()
+            self._prune(kind, now)
             self._totals[kind] += count
-            self._events[kind].append((now, count))
+            for window in ("minute", "hour"):
+                self._events[kind][window].append((now, count))
+                self._window_totals[kind][window] += count
 
     def snapshot(self) -> dict[str, int]:
-        """Return cumulative counts and rolling one-minute/one-hour counts."""
-        now = monotonic()
+        """Return cumulative and rolling counts without rescanning activity."""
         with self._lock:
-            cutoff_hour = now - 3600
+            now = monotonic()
             result: dict[str, int] = {}
-            for kind, events in self._events.items():
-                while events and events[0][0] < cutoff_hour:
-                    events.popleft()
+            for kind in self._totals:
+                self._prune(kind, now)
                 result[f"{kind}_total"] = self._totals[kind]
-                result[f"{kind}_per_minute"] = sum(
-                    count for timestamp, count in events if timestamp >= now - 60
-                )
-                result[f"{kind}_per_hour"] = sum(
-                    count for _, count in events
-                )
+                result[f"{kind}_per_minute"] = self._window_totals[kind]["minute"]
+                result[f"{kind}_per_hour"] = self._window_totals[kind]["hour"]
             return result
 
 

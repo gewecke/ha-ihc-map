@@ -112,16 +112,35 @@ def _canonical_node(
     return [node.tag, attributes, children]
 
 
-def role_basis(project: ElementTree.Element, block: ElementTree.Element) -> str:
+class ProjectMetadataIndex:
+    """Indexes and signatures for one immutable, downloaded project."""
+
+    def __init__(self, project: ElementTree.Element) -> None:
+        self.project = project
+        self.parents = {}
+        self.by_id = {}
+        self.bases: dict[ElementTree.Element, str] = {}
+        for node in project.iter():
+            raw_id = node.get("id")
+            if raw_id and RESOURCE_ID.fullmatch(raw_id):
+                self.by_id[_normal_id(raw_id)] = node
+            for child in node:
+                self.parents[child] = node
+
+
+def role_basis(
+    project: ElementTree.Element,
+    block: ElementTree.Element,
+    *,
+    index: ProjectMetadataIndex | None = None,
+) -> str:
     """Compute the normative hcs-roles-1 SHA-256 digest."""
-    parents = {
-        child: parent for parent in project.iter() for child in parent
-    }
-    by_id = {
-        _normal_id(node.get("id")): node
-        for node in project.iter()
-        if node.get("id") and RESOURCE_ID.fullmatch(node.get("id"))
-    }
+    if index is None:
+        index = ProjectMetadataIndex(project)
+    if block in index.bases:
+        return index.bases[block]
+    parents = index.parents
+    by_id = index.by_id
 
     def owning_element(node: ElementTree.Element | None) -> ElementTree.Element | None:
         while node is not None:
@@ -171,7 +190,9 @@ def role_basis(project: ElementTree.Element, block: ElementTree.Element) -> str:
     encoded = json.dumps(
         payload, ensure_ascii=True, sort_keys=True, separators=(",", ":")
     ).encode("ascii")
-    return "hcs-roles-1:" + hashlib.sha256(encoded).hexdigest()
+    basis = "hcs-roles-1:" + hashlib.sha256(encoded).hexdigest()
+    index.bases[block] = basis
+    return basis
 
 
 def _project_ids(project: ElementTree.Element) -> dict[str, ElementTree.Element]:
@@ -241,11 +262,13 @@ def resolve_resource_roles(
     *,
     values: Mapping[str, str] | None = None,
     live: bool = True,
+    index: ProjectMetadataIndex | None = None,
+    normalized_values: Mapping[str, str] | None = None,
 ) -> dict[int, str]:
     """Return only role declarations valid for the supplied current enum values."""
     try:
         metadata = integration_metadata(block.get("note"))
-        if metadata is None or metadata.get("roleBasis") != role_basis(project, block):
+        if metadata is None or metadata.get("roleBasis") != role_basis(project, block, index=index):
             basis_valid = False
         else:
             basis_valid = True
@@ -255,10 +278,10 @@ def resolve_resource_roles(
     entries = metadata.get("resourceRoles", {}) if metadata else {}
     if not isinstance(entries, dict):
         return {}
-    parents = {
-        child: parent for parent in project.iter() for child in parent
-    }
-    by_id = _project_ids(project)
+    if index is None:
+        index = ProjectMetadataIndex(project)
+    parents = index.parents
+    by_id = index.by_id
     public = {
         _normal_id(node.get("id")): node
         for section in ("inputs", "outputs")
@@ -278,12 +301,17 @@ def resolve_resource_roles(
         if own_settings is not None
         else set()
     )
-    current: dict[str, str] = {}
-    for raw_setting, raw_choice in (values or {}).items():
-        try:
-            current[_normal_id(raw_setting)] = _normal_id(raw_choice)
-        except (ValueError, TypeError):
-            continue
+    current: Mapping[str, str]
+    if normalized_values is not None:
+        current = normalized_values
+    else:
+        normalized: dict[str, str] = {}
+        for raw_setting, raw_choice in (values or {}).items():
+            try:
+                normalized[_normal_id(raw_setting)] = _normal_id(raw_choice)
+            except (ValueError, TypeError):
+                continue
+        current = normalized
 
     def selected_choice(setting_id: str) -> str | None:
         selected = current.get(setting_id)
@@ -388,7 +416,10 @@ def resolve_resource_roles(
 
 
 def referenced_role_settings(
-    project: ElementTree.Element, block: ElementTree.Element
+    project: ElementTree.Element,
+    block: ElementTree.Element,
+    *,
+    index: ProjectMetadataIndex | None = None,
 ) -> set[int]:
     """Find valid enum selectors and guards needed to resolve role metadata."""
     try:
@@ -398,14 +429,14 @@ def referenced_role_settings(
         entries = metadata.get("resourceRoles", {})
         if not isinstance(entries, dict):
             return set()
-        basis_valid = metadata.get("roleBasis") == role_basis(project, block)
+        basis_valid = metadata.get("roleBasis") == role_basis(project, block, index=index)
     except (ValueError, TypeError, json.JSONDecodeError):
         return set()
 
-    parents = {
-        child: parent for parent in project.iter() for child in parent
-    }
-    by_id = _project_ids(project)
+    if index is None:
+        index = ProjectMetadataIndex(project)
+    parents = index.parents
+    by_id = index.by_id
     public_ids = {
         _normal_id(node.get("id"))
         for section in ("inputs", "outputs")
@@ -492,11 +523,15 @@ def product_entity_type(note: str | None, *, eligible: bool) -> str | None:
 def resolve_function_block_light_outputs(
     project: ElementTree.Element | None,
     block_nodes: Mapping[int, ElementTree.Element],
+    *,
+    index: ProjectMetadataIndex | None = None,
 ) -> set[int]:
     """Return output IDs explicitly selected as function-block lights by HCS."""
     if project is None:
         return set()
 
+    if index is None:
+        index = ProjectMetadataIndex(project)
     result: set[int] = set()
     for block in block_nodes.values():
         try:
@@ -510,11 +545,6 @@ def resolve_function_block_light_outputs(
             origin = preference.get("origin")
             if origin not in {"user", "automatic"}:
                 continue
-            if origin == "automatic" and metadata.get("roleBasis") != role_basis(
-                project, block
-            ):
-                continue
-
             target = _normal_id(preference.get("outputResource"))
             outputs = block.find("outputs")
             if outputs is None:
@@ -525,8 +555,13 @@ def resolve_function_block_light_outputs(
                 if node.tag in {"resource_output", "resource_flag", "resource_light_level"}
                 and node.get("id")
             }
-            if target in direct_outputs:
-                result.add(int(target[3:], 16))
+            if target not in direct_outputs:
+                continue
+            if origin == "automatic" and metadata.get("roleBasis") != role_basis(
+                project, block, index=index
+            ):
+                continue
+            result.add(int(target[3:], 16))
         except (ValueError, TypeError, json.JSONDecodeError):
             continue
     return result
@@ -536,10 +571,14 @@ def resolve_project_roles(
     project_root: ElementTree.Element | None,
     block_nodes: Mapping[int, ElementTree.Element],
     runtime_values: Mapping[int, object],
+    *,
+    index: ProjectMetadataIndex | None = None,
 ) -> dict[int, str]:
     """Resolve all block declarations from current runtime enum choice IDs."""
     if project_root is None:
         return {}
+    if index is None:
+        index = ProjectMetadataIndex(project_root)
     values: dict[str, str] = {}
     for setting_id, raw_choice in runtime_values.items():
         try:
@@ -559,7 +598,7 @@ def resolve_project_roles(
     for block in block_nodes.values():
         resolved.update(
             resolve_resource_roles(
-                project_root, block, values=values, live=True
+                project_root, block, live=True, index=index, normalized_values=values
             )
         )
     return resolved

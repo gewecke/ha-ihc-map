@@ -54,6 +54,7 @@ from .visibility import (
 )
 from .traffic import IHCControllerTrafficProxy, IHCResourceTraffic
 from .metadata import (
+    ProjectMetadataIndex,
     has_hcs_metadata,
     referenced_role_settings,
     resolve_project_roles,
@@ -148,6 +149,16 @@ class IHCMapRuntimeData:
     hcs_metadata_detected: bool = False
     hcs_product_preferences_applied: bool = False
     hcs_function_block_roles: dict[int, str] = field(default_factory=dict)
+
+    async def async_refresh_setting(self, setting_id: int) -> None:
+        """Read back one setting after a Home Assistant write."""
+        values = await self.settings_coordinator.hass.async_add_executor_job(
+            read_function_block_settings, self.controller, {setting_id}
+        )
+        data = dict(self.settings_coordinator.data or {})
+        data.pop(setting_id, None)
+        data.update(values)
+        self.settings_coordinator.async_set_updated_data(data)
 
     async def async_controller_write(
         self, operation: Callable[..., Any], *args: Any
@@ -326,6 +337,17 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Connect to the configured controller and load its active project."""
+    setup_started = phase_started = monotonic()
+
+    def mark_phase(phase: str) -> None:
+        nonlocal phase_started
+        now = monotonic()
+        _LOGGER.debug(
+            "IHC Mapper setup phase %s took %.3f s (total %.3f s)",
+            phase, now - phase_started, now - setup_started,
+        )
+        phase_started = now
+
     try:
         url = controller_url(entry.data["host"])
         controller, project = await hass.async_add_executor_job(
@@ -344,6 +366,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         _LOGGER.exception("Unexpected error while connecting to the IHC controller")
         raise ConfigEntryNotReady("Unable to connect to the IHC controller") from err
 
+    mark_phase("connect and download project")
     traffic_stats = IHCResourceTraffic()
     controller = IHCControllerTrafficProxy(controller, traffic_stats)
 
@@ -378,6 +401,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     except Exception:  # noqa: BLE001
         _LOGGER.exception("Unable to read IHC controller time settings")
 
+    mark_phase("controller information")
     controller_serial = controller_info.get("serial_number")
     controller_ip = urlsplit(url).hostname or url
     controller_info["ip_address"] = controller_ip
@@ -429,6 +453,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                     element_device.id, area_id=area_id
                 )
 
+    mark_phase("device registry")
     output_ids = {
         output.id
         for location in project.locations
@@ -486,11 +511,16 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         hass, entry, private_ids, "ihc_private_", default_enabled=False
     )
     input_ids.update(private_ids)
+    metadata_index = (
+        ProjectMetadataIndex(project.metadata_xml)
+        if project.metadata_xml is not None
+        else None
+    )
     role_setting_ids: set[int] = set()
     if project.metadata_xml is not None:
         for block in project.function_block_xml.values():
             role_setting_ids.update(
-                referenced_role_settings(project.metadata_xml, block)
+                referenced_role_settings(project.metadata_xml, block, index=metadata_index)
             )
 
     settings_ids = {
@@ -511,6 +541,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         for element in location.elements
         if element.wireless_serial_number is not None
     }
+
+    mark_phase("resource and metadata setting discovery")
 
     async def async_update_wireless() -> dict[int, IHCWirelessStatus]:
         """Read controller-cached battery and signal readings."""
@@ -534,6 +566,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             await wireless_coordinator.async_config_entry_first_refresh()
         except ConfigEntryNotReady:
             _LOGGER.warning("IHC wireless diagnostics are not available yet")
+
+    mark_phase("initial wireless diagnostics")
 
     async def async_update_outputs() -> dict[int, bool | int | float]:
         try:
@@ -597,14 +631,34 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         }
     )
 
+    last_full_settings_read = 0.0
+
+    mark_phase("initial runtime values")
+
     async def async_update_settings() -> dict[int, bool | int | float | str]:
-        """Read current function-block settings through IHC's config channel."""
+        """Poll role settings frequently and other settings every two minutes."""
+        nonlocal last_full_settings_read
+        full_read = (
+            not last_full_settings_read
+            or monotonic() - last_full_settings_read >= 120
+        )
+        ids = settings_ids if full_read else role_setting_ids
+        if not ids:
+            return dict(settings_coordinator.data or {})
         try:
-            return await hass.async_add_executor_job(
-                read_function_block_settings, controller, settings_ids
+            values = await hass.async_add_executor_job(
+                read_function_block_settings, controller, ids
             )
         except Exception as err:  # noqa: BLE001
             raise UpdateFailed("Unable to read IHC function-block settings") from err
+        if full_read:
+            last_full_settings_read = monotonic()
+            return values
+        data = dict(settings_coordinator.data or {})
+        for setting_id in ids:
+            data.pop(setting_id, None)
+        data.update(values)
+        return data
 
     settings_coordinator = DataUpdateCoordinator(
         hass,
@@ -613,12 +667,16 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         config_entry=entry,
         always_update=False,
         update_method=async_update_settings,
-        update_interval=timedelta(seconds=30) if settings_ids else None,
+        update_interval=(
+            timedelta(seconds=30 if role_setting_ids else 120) if settings_ids else None
+        ),
     )
     entry.async_on_unload(settings_coordinator.async_shutdown)
     if settings_ids:
         await settings_coordinator.async_config_entry_first_refresh()
 
+
+    mark_phase("initial function-block settings")
 
     async def async_process_output_change(
         resource_id: int, value: object
@@ -660,20 +718,25 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     entry.async_on_unload(traffic_coordinator.async_shutdown)
     await traffic_coordinator.async_config_entry_first_refresh()
 
+    mark_phase("traffic statistics")
     function_block_role_overrides = _valid_role_overrides(
         project,
         entry.options.get(CONF_FUNCTION_BLOCK_ROLE_OVERRIDES, {}),
     )
+    mark_phase("validate function-block overrides")
     hcs_function_block_roles = resolve_project_roles(
         project.metadata_xml,
         project.function_block_xml,
         settings_coordinator.data or {},
+        index=metadata_index,
     )
+    mark_phase("resolve function-block roles")
     function_block_roles = dict(hcs_function_block_roles)
     function_block_roles.update(function_block_role_overrides)
     function_block_light_outputs = resolve_function_block_light_outputs(
-        project.metadata_xml, project.function_block_xml
+        project.metadata_xml, project.function_block_xml, index=metadata_index
     )
+    mark_phase("resolve light outputs")
     product_entity_overrides = _valid_product_entity_overrides(
         project,
         entry.options.get(CONF_PRODUCT_ENTITY_OVERRIDES, {}),
@@ -687,6 +750,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         function_block_light_outputs,
         available_label_ids,
     )
+    mark_phase("validate product and slave settings")
     entry.runtime_data = IHCMapRuntimeData(
         controller,
         project,
@@ -718,6 +782,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         hcs_function_block_roles=hcs_function_block_roles,
     )
 
+    mark_phase("create runtime data")
     role_reload_pending = False
 
     def async_check_metadata_roles() -> None:
@@ -729,6 +794,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             project.metadata_xml,
             project.function_block_xml,
             settings_coordinator.data or {},
+            index=metadata_index,
         )
         current = dict(current_hcs_roles)
         current.update(entry.runtime_data.function_block_role_overrides)
@@ -749,6 +815,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     entry.async_on_unload(settings_coordinator.async_add_listener(async_check_metadata_roles))
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    mark_phase("entity platform setup")
     light_entity_ids = frozenset(
         entity.entity_id
         for entity in er.async_entries_for_config_entry(
@@ -764,6 +831,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             )
         )
     _remove_orphaned_function_block_devices(hass, entry, device_registry)
+    mark_phase("registry cleanup")
 
     def input_changed(resource_id: int, value: object) -> None:
         """Count and forward controller-thread input changes to Home Assistant."""
@@ -815,6 +883,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         else:
             if not notifications_enabled:
                 _LOGGER.warning("Unable to enable IHC runtime notifications")
+    mark_phase("notification registration")
     return True
 
 
@@ -865,12 +934,26 @@ def _enabled_resource_ids(
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Close the config entry's controller session."""
+    started = phase_started = monotonic()
+
+    def mark_phase(phase: str) -> None:
+        nonlocal phase_started
+        now = monotonic()
+        _LOGGER.debug(
+            "IHC Mapper unload phase %s took %.3f s (total %.3f s)",
+            phase, now - phase_started, now - started,
+        )
+        phase_started = now
+
     if not await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
         return False
+    mark_phase("entity platform unload")
     await hass.async_add_executor_job(
         entry.runtime_data.controller_write_executor.shutdown, True
     )
+    mark_phase("write executor shutdown")
     await hass.async_add_executor_job(entry.runtime_data.controller.disconnect, 5)
+    mark_phase("controller disconnect")
     return True
 
 

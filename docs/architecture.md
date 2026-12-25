@@ -150,6 +150,15 @@ runtime representations and value options need explicit handling.
 
 ## Later-stage TODOs
 
+- Review SDK notification shutdown and recovery. The current five-second
+  disconnect timeout can expire while a long poll is still active. Consider
+  an upstream SDK improvement with configurable polling, interruptible retry
+  waits, shutdown checks before reauthentication, and session closure after
+  the notification worker exits. Consider generation checks to reject late
+  callbacks after unload. Test network failures and rapid reloads, and measure
+  controller traffic before changing the polling duration. Keep the current
+  SDK and shutdown behavior until a safe approach has been validated.
+
 - Review controller polling for further optimization. One real installation has
   94 devices and 1,312 entities, and became sluggish after IHC Mapper was
   installed. The sluggishness and UI command delay cleared after per-resource
