@@ -149,6 +149,16 @@ class IHCMapRuntimeData:
     hcs_product_preferences_applied: bool = False
     hcs_function_block_roles: dict[int, str] = field(default_factory=dict)
 
+    async def async_refresh_setting(self, setting_id: int) -> None:
+        """Read back one setting after a Home Assistant write."""
+        values = await self.settings_coordinator.hass.async_add_executor_job(
+            read_function_block_settings, self.controller, {setting_id}
+        )
+        data = dict(self.settings_coordinator.data or {})
+        data.pop(setting_id, None)
+        data.update(values)
+        self.settings_coordinator.async_set_updated_data(data)
+
     async def async_controller_write(
         self, operation: Callable[..., Any], *args: Any
     ) -> Any:
@@ -597,14 +607,32 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         }
     )
 
+    last_full_settings_read = 0.0
+
     async def async_update_settings() -> dict[int, bool | int | float | str]:
-        """Read current function-block settings through IHC's config channel."""
+        """Poll role settings frequently and other settings every two minutes."""
+        nonlocal last_full_settings_read
+        full_read = (
+            not last_full_settings_read
+            or monotonic() - last_full_settings_read >= 120
+        )
+        ids = settings_ids if full_read else role_setting_ids
+        if not ids:
+            return dict(settings_coordinator.data or {})
         try:
-            return await hass.async_add_executor_job(
-                read_function_block_settings, controller, settings_ids
+            values = await hass.async_add_executor_job(
+                read_function_block_settings, controller, ids
             )
         except Exception as err:  # noqa: BLE001
             raise UpdateFailed("Unable to read IHC function-block settings") from err
+        if full_read:
+            last_full_settings_read = monotonic()
+            return values
+        data = dict(settings_coordinator.data or {})
+        for setting_id in ids:
+            data.pop(setting_id, None)
+        data.update(values)
+        return data
 
     settings_coordinator = DataUpdateCoordinator(
         hass,
@@ -613,7 +641,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         config_entry=entry,
         always_update=False,
         update_method=async_update_settings,
-        update_interval=timedelta(seconds=30) if settings_ids else None,
+        update_interval=(
+            timedelta(seconds=30 if role_setting_ids else 120) if settings_ids else None
+        ),
     )
     entry.async_on_unload(settings_coordinator.async_shutdown)
     if settings_ids:

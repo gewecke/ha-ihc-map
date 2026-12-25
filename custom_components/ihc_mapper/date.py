@@ -86,4 +86,4 @@ class IHCFunctionBlockSettingDate(CoordinatorEntity, DateEntity):
             raise HomeAssistantError(
                 f"Unable to set IHC function-block setting {self._setting.id}"
             )
-        await self.coordinator.async_request_refresh()
+        await self._runtime.async_refresh_setting(self._setting.id)

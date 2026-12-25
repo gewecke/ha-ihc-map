@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Mapping
 from datetime import date, datetime, time
 from math import isfinite
@@ -9,6 +10,10 @@ from math import isfinite
 from ihcsdk.ihccontroller import IHCController
 from homeassistant.core import callback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity, DataUpdateCoordinator
+
+
+_LOGGER = logging.getLogger(__name__)
+_MAX_INDIVIDUAL_READS = 16
 
 
 def read_runtime_values(
@@ -20,19 +25,28 @@ def read_runtime_values(
 
     ids = sorted(resource_ids)
     get_many = getattr(controller, "get_runtime_values", None)
-    if get_many is not None:
-        values = get_many(ids)
-        normalized = _normalize_values(values)
-        if normalized is not None and all(
-            resource_id in normalized for resource_id in ids
-        ):
-            return {resource_id: normalized[resource_id] for resource_id in ids}
+    if get_many is None:
+        raise RuntimeError("The IHC SDK does not support bulk runtime reads")
 
-    return {
-        resource_id: value
-        for resource_id in ids
-        if _is_runtime_value(value := controller.get_runtime_value(resource_id))
-    }
+    values = get_many(ids)
+    normalized = _normalize_values(values)
+    if normalized is None:
+        raise RuntimeError("The IHC controller returned no bulk runtime values")
+
+    result = {resource_id: normalized[resource_id] for resource_id in ids if resource_id in normalized}
+    missing = [resource_id for resource_id in ids if resource_id not in result]
+    if len(missing) > _MAX_INDIVIDUAL_READS:
+        _LOGGER.warning(
+            "IHC bulk read omitted %s resources; skipping individual retries to limit controller load",
+            len(missing),
+        )
+        return result
+
+    for resource_id in missing:
+        value = controller.get_runtime_value(resource_id)
+        if _is_runtime_value(value):
+            result[resource_id] = value
+    return result
 
 
 def publish_runtime_value(
