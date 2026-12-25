@@ -161,6 +161,18 @@ on/off commands, just like binary light outputs. Each eligible output has its
 own selector, and one label can be shared by multiple outputs. A label can
 contain multiple endpoints.
 
+### Example: Follow an IHC light level with a Zigbee light
+
+1. Create a Home Assistant label, such as **Living room light**.
+2. Assign that label to the Zigbee light entity in Home Assistant.
+3. Open the IHC function-block device page. Under **Configuration**, select
+   **Living room light** in the **Slave label** selector for the light-level
+   output.
+
+The Zigbee light now follows the IHC light level, including on/off and brightness
+when supported. No Home Assistant automation is needed. To control several
+lights together, assign the same label to each light.
+
 IHC Mapper checks the label members when Home Assistant registry changes occur.
 It caches endpoints that support on/off, or brightness when supported, so IHC
 output changes can use the prepared targets directly. Targets assigned through
