@@ -49,6 +49,7 @@ from .fb_settings import read_function_block_settings
 from .coordinator import read_runtime_values
 from .visibility import (
     disabled_by_default_entity_unique_ids,
+    function_block_output_is_binary_state,
     hidden_function_block_entity_unique_ids,
     keypress_button_unique_ids,
 )
@@ -747,7 +748,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     slave_label_targets = _valid_slave_label_targets(
         project,
         entry.options.get(CONF_SLAVE_LABEL_TARGETS, {}),
-        function_block_light_outputs,
+        function_block_roles,
         available_label_ids,
     )
     mark_phase("validate product and slave settings")
@@ -1026,7 +1027,7 @@ def _valid_role_overrides(
 def _valid_slave_label_targets(
     project: IHCRunningProject,
     stored: object,
-    selected_light_outputs: set[int],
+    function_block_roles: dict[int, str],
     label_ids: set[str],
 ) -> dict[int, str]:
     """Keep label assignments for current product and function-block outputs."""
@@ -1039,9 +1040,11 @@ def _valid_slave_label_targets(
         if element.kind == "function_block"
         for resource in element.function_block_resources
         if resource.direction == "outputs"
-        and resource.resource_type == "resource_light_level"
+        and (
+            resource.resource_type == "resource_light_level"
+            or function_block_output_is_binary_state(resource, function_block_roles)
+        )
     }
-    valid_sources.update(selected_light_outputs)
     valid_sources.update(
         output.id
         for location in project.locations

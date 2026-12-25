@@ -40,6 +40,7 @@ from .controller import (
 from .fb_settings import write_function_block_setting
 from .coordinator import IHCResourceCoordinatorEntity
 from .light import ihc_level_to_brightness
+from .visibility import function_block_output_is_binary_state
 
 SELECT_TYPES = {"resource_enum", "resource_weekday"}
 WEEKDAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
@@ -90,9 +91,7 @@ async def async_setup_entry(
         for element in location.elements
         if element.kind == "function_block"
         for resource in element.function_block_resources
-        if resource.direction == "outputs"
-        and resource.resource_type in {"resource_output", "resource_flag"}
-        and runtime.function_block_output_is_light(resource)
+        if function_block_output_is_binary_state(resource, runtime.function_block_roles)
     )
     async_add_entities(
         IHCOutputSlaveLabelSelect(
