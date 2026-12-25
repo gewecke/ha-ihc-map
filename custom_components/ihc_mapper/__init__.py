@@ -54,6 +54,7 @@ from .visibility import (
 )
 from .traffic import IHCControllerTrafficProxy, IHCResourceTraffic
 from .metadata import (
+    ProjectMetadataIndex,
     has_hcs_metadata,
     referenced_role_settings,
     resolve_project_roles,
@@ -510,11 +511,16 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         hass, entry, private_ids, "ihc_private_", default_enabled=False
     )
     input_ids.update(private_ids)
+    metadata_index = (
+        ProjectMetadataIndex(project.metadata_xml)
+        if project.metadata_xml is not None
+        else None
+    )
     role_setting_ids: set[int] = set()
     if project.metadata_xml is not None:
         for block in project.function_block_xml.values():
             role_setting_ids.update(
-                referenced_role_settings(project.metadata_xml, block)
+                referenced_role_settings(project.metadata_xml, block, index=metadata_index)
             )
 
     settings_ids = {
@@ -722,12 +728,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         project.metadata_xml,
         project.function_block_xml,
         settings_coordinator.data or {},
+        index=metadata_index,
     )
     mark_phase("resolve function-block roles")
     function_block_roles = dict(hcs_function_block_roles)
     function_block_roles.update(function_block_role_overrides)
     function_block_light_outputs = resolve_function_block_light_outputs(
-        project.metadata_xml, project.function_block_xml
+        project.metadata_xml, project.function_block_xml, index=metadata_index
     )
     mark_phase("resolve light outputs")
     product_entity_overrides = _valid_product_entity_overrides(
@@ -787,6 +794,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             project.metadata_xml,
             project.function_block_xml,
             settings_coordinator.data or {},
+            index=metadata_index,
         )
         current = dict(current_hcs_roles)
         current.update(entry.runtime_data.function_block_role_overrides)
