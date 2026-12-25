@@ -98,3 +98,16 @@ def function_block_input_is_pulse(
         if resource.id in metadata_roles
         else resource.keypress_input
     )
+
+
+def function_block_output_is_binary_state(
+    resource: IHCFunctionBlockResource, metadata_roles: dict[int, str]
+) -> bool:
+    """Identify writable binary state outputs that can drive slave labels."""
+    return (
+        resource.direction == "outputs"
+        and resource.resource_type in {
+            "resource_input", "resource_output", "resource_flag", "resource_holiday"
+        }
+        and function_block_resource_role(resource, metadata_roles) != "pulse"
+    )
