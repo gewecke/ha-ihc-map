@@ -530,6 +530,8 @@ def resolve_function_block_light_outputs(
     if project is None:
         return set()
 
+    if index is None:
+        index = ProjectMetadataIndex(project)
     result: set[int] = set()
     for block in block_nodes.values():
         try:
@@ -543,11 +545,6 @@ def resolve_function_block_light_outputs(
             origin = preference.get("origin")
             if origin not in {"user", "automatic"}:
                 continue
-            if origin == "automatic" and metadata.get("roleBasis") != role_basis(
-                project, block
-            ):
-                continue
-
             target = _normal_id(preference.get("outputResource"))
             outputs = block.find("outputs")
             if outputs is None:
@@ -558,8 +555,13 @@ def resolve_function_block_light_outputs(
                 if node.tag in {"resource_output", "resource_flag", "resource_light_level"}
                 and node.get("id")
             }
-            if target in direct_outputs:
-                result.add(int(target[3:], 16))
+            if target not in direct_outputs:
+                continue
+            if origin == "automatic" and metadata.get("roleBasis") != role_basis(
+                project, block, index=index
+            ):
+                continue
+            result.add(int(target[3:], 16))
         except (ValueError, TypeError, json.JSONDecodeError):
             continue
     return result
