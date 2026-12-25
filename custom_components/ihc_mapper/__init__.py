@@ -536,6 +536,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         if element.wireless_serial_number is not None
     }
 
+    mark_phase("resource and metadata setting discovery")
+
     async def async_update_wireless() -> dict[int, IHCWirelessStatus]:
         """Read controller-cached battery and signal readings."""
         try:
@@ -559,7 +561,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         except ConfigEntryNotReady:
             _LOGGER.warning("IHC wireless diagnostics are not available yet")
 
-    mark_phase("wireless diagnostics and resource discovery")
+    mark_phase("initial wireless diagnostics")
 
     async def async_update_outputs() -> dict[int, bool | int | float]:
         try:
@@ -715,16 +717,19 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         project,
         entry.options.get(CONF_FUNCTION_BLOCK_ROLE_OVERRIDES, {}),
     )
+    mark_phase("validate function-block overrides")
     hcs_function_block_roles = resolve_project_roles(
         project.metadata_xml,
         project.function_block_xml,
         settings_coordinator.data or {},
     )
+    mark_phase("resolve function-block roles")
     function_block_roles = dict(hcs_function_block_roles)
     function_block_roles.update(function_block_role_overrides)
     function_block_light_outputs = resolve_function_block_light_outputs(
         project.metadata_xml, project.function_block_xml
     )
+    mark_phase("resolve light outputs")
     product_entity_overrides = _valid_product_entity_overrides(
         project,
         entry.options.get(CONF_PRODUCT_ENTITY_OVERRIDES, {}),
@@ -738,6 +743,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         function_block_light_outputs,
         available_label_ids,
     )
+    mark_phase("validate product and slave settings")
     entry.runtime_data = IHCMapRuntimeData(
         controller,
         project,
@@ -769,7 +775,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         hcs_function_block_roles=hcs_function_block_roles,
     )
 
-    mark_phase("metadata and runtime setup")
+    mark_phase("create runtime data")
     role_reload_pending = False
 
     def async_check_metadata_roles() -> None:
