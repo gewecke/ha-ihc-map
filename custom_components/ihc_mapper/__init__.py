@@ -457,6 +457,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 model=element_model,
                 model_id=element.product_identifier,
                 name=element.name,
+                serial_number=str(element.id),
                 via_device_id=controller_device.id,
             )
             if element_device.area_id != area_id:
