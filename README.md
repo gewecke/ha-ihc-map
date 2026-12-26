@@ -217,3 +217,53 @@ licensed under GPL-3.0-or-later. IHC Mapper depends on the published package; it
 does not include a copy of the SDK source.
 
 See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for the dependency notice.
+
+
+## YAML entity overrides
+
+Use `configuration.yaml` to override automatic mapping for selected products
+and function blocks. IDs are decimal IHC IDs. Restart Home Assistant after
+editing the configuration.
+
+```yaml
+ihc_mapper:
+  function_blocks:
+    - element_id: 1234567
+      entity_type: light
+      visible: true
+      resources:
+        - resource_id: 1522525
+          entity_type: switch
+          visible: false
+    - resource_id: 1522530
+      role: pulse
+  products:
+    - element_id: 1234568
+      entity_type: light
+      visible: true
+```
+
+For function blocks, `entity_type` can be `light` or `switch` for binary
+outputs. `role` can be `state` or `pulse` for Boolean resources. A pulse
+resource cannot also be a light or switch. An element-level entity type applies
+to its eligible binary outputs; individual resources can override it.
+Product entity types apply only to products eligible for the light/switch
+preference. Native dimming and specialized product types retain their mapping.
+
+`visible` is optional. Set it to `true` or `false` to override the default
+visibility of the element's I/O entities or an individual resource. It does
+not enable disabled entities. Entities explicitly hidden by a user remain hidden.
+Without an override, the existing mapping and visibility rules apply.
+
+With one controller, the top-level lists apply to it. With multiple controllers,
+scope overrides by the serial number reported by each controller.
+
+```yaml
+ihc_mapper:
+  controllers:
+    - serial: "CN1234567890"
+      function_blocks:
+        - resource_id: 1522525
+          entity_type: light
+          visible: true
+```
