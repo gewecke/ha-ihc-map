@@ -262,6 +262,25 @@ class IHCMapRuntimeData:
             and self.function_block_roles.get(resource.id, "state") != "pulse"
         )
 
+    def function_block_light_is_main(self, element, resource) -> bool:
+        """Use the same main-light selection for lights and their selectors."""
+        if resource.id in self.function_block_light_outputs and self.function_block_output_is_light(resource):
+            return True
+        if resource.resource_type != "resource_light_level":
+            return False
+        return (
+            not any(
+                candidate.id in self.function_block_light_outputs
+                and self.function_block_output_is_light(candidate)
+                for candidate in element.function_block_resources
+            )
+            and sum(
+                candidate.direction == "outputs"
+                and candidate.resource_type == "resource_light_level"
+                for candidate in element.function_block_resources
+            ) == 1
+        )
+
     def product_output_is_light(self, element, output) -> bool:
         """Resolve one output's HA domain without changing native dimmers."""
         product_id = (element.product_identifier or "").lower()
