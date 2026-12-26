@@ -46,6 +46,9 @@ ihc_mapper:
 | `function_blocks` | list | Optional. Function-block overrides. |
 | `products` | list | Optional. Product overrides. |
 | `controllers` | list | Optional. Overrides scoped to a controller or project. |
+| `unlinked_fb_inputs` | string | Optional. Treat unlinked Boolean FB inputs as `pulse` or `state`. Default is `pulse`. |
+| `function_blocks_visible` | boolean | Optional. Default visibility for function-block I/O entities. Omit to use Mapper's link-based rules. |
+| `product_keypress_visible` | boolean | Optional. Default visibility for product keypress buttons. Default is `false`. |
 
 Top-level lists apply only when exactly one controller is configured. For
 multiple controllers, use `controllers`.
@@ -91,10 +94,30 @@ hidden by the user remain hidden.
 | `ip` | string | Configured controller IP address, without a scheme or port. |
 | `function_blocks` | list | Optional. Function-block overrides for this section. |
 | `products` | list | Optional. Product overrides for this section. |
+| `unlinked_fb_inputs` | string | Optional. Controller-specific `pulse` or `state` fallback. |
+| `function_blocks_visible` | boolean | Optional. Controller-specific FB I/O visibility default. |
+| `product_keypress_visible` | boolean | Optional. Controller-specific product button visibility default. |
 
 Specify at least one of `id1`, `serial`, or `ip`. All specified selectors must
 match. A section is ignored if any selector does not match. Two controllers
 running the same project can share an ID1.
+
+### Controller defaults
+
+These settings can be placed directly under `ihc_mapper` for a single
+controller or inside a `controllers` entry. Explicit resource overrides take
+precedence. HCS role metadata takes precedence over the unlinked-input
+fallback.
+
+The visibility defaults apply to newly created entities. To reapply the
+configured defaults to existing entities, run
+`ihc_mapper.apply_visibility_rules` from Developer Tools → Actions. This
+action also resets manual visibility choices for IHC Mapper entities.
+
+Function-block visibility applies to runtime I/O entities, including their
+event and button controls. Product keypress visibility applies to button
+controls; product event entities remain hidden by default. Configuration and
+diagnostic entities retain their own defaults.
 
 ## Examples
 
@@ -162,3 +185,14 @@ ihc_mapper:
 
 ID1 is the project ID shown in the controller's device information. Quote ID1
 and IP addresses in YAML to preserve their formatting.
+
+### Set controller-wide defaults
+
+```yaml
+ihc_mapper:
+  controllers:
+    - ip: "192.168.4.11"
+      unlinked_fb_inputs: state
+      function_blocks_visible: true
+      product_keypress_visible: false
+```
