@@ -76,9 +76,14 @@ def _product(value: object, path: str) -> None:
 def _overrides(item: dict[str, Any], path: str) -> None:
     if "unlinked_fb_inputs" in item and item["unlinked_fb_inputs"] not in ("pulse", "state"):
         raise ValueError(f"{path}.unlinked_fb_inputs must be pulse or state")
-    for key in ("function_blocks_visible", "function_block_interlinks_visible", "light_function_block_secondary_outputs_visible", "product_keypress_visible"):
-        if key in item and not isinstance(item[key], bool):
-            raise ValueError(f"{path}.{key} must be a boolean")
+    if "visibility" in item:
+        visibility = _mapping(
+            item["visibility"], f"{path}.visibility",
+            {"fb", "fb_interlinks", "light_fb_secondary", "product_keypress"},
+        )
+        for key, value in visibility.items():
+            if not isinstance(value, bool):
+                raise ValueError(f"{path}.visibility.{key} must be a boolean")
     for key, validator in (("function_blocks", _function_block), ("products", _product)):
         for index, entry in enumerate(_list(item.get(key, []), f"{path}.{key}")):
             validator(entry, f"{path}.{key}[{index}]")
