@@ -90,23 +90,7 @@ async def async_setup_entry(
             runtime,
             element.id,
             resource,
-            main_entity=(
-                resource.id in runtime.function_block_light_outputs
-                and runtime.function_block_output_is_light(resource)
-            )
-            or (
-                not any(
-                    candidate.id in runtime.function_block_light_outputs
-                    and runtime.function_block_output_is_light(candidate)
-                    for candidate in element.function_block_resources
-                )
-                and sum(
-                    candidate.direction == "outputs"
-                    and candidate.resource_type == "resource_light_level"
-                    for candidate in element.function_block_resources
-                )
-                == 1
-            ),
+            main_entity=runtime.function_block_light_is_main(element, resource),
         )
         for location in runtime.project.locations
         for element in location.elements
@@ -120,7 +104,7 @@ async def async_setup_entry(
             runtime,
             element.id,
             resource,
-            main_entity=resource.id in runtime.function_block_light_outputs,
+            main_entity=runtime.function_block_light_is_main(element, resource),
         )
         for location in runtime.project.locations
         for element in location.elements
