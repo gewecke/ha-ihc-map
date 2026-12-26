@@ -7,7 +7,7 @@ import logging
 from typing import Any
 
 _LOGGER = logging.getLogger(__name__)
-CONTROLLER_OPTIONS = ("function_blocks", "products", "unlinked_fb_inputs", "function_blocks_visible", "function_block_interlinks_visible", "light_function_block_secondary_outputs_visible", "product_keypress_visible")
+CONTROLLER_OPTIONS = ("function_blocks", "products", "unlinked_fb_inputs", "visibility")
 _BOOLEAN_TYPES = {"resource_input", "resource_output", "resource_flag"}
 
 
@@ -81,7 +81,10 @@ def controller_yaml_config(
                 continue
         for key in CONTROLLER_OPTIONS:
             if key in controller:
-                result[key] = controller[key]
+                result[key] = (
+                    {**result.get(key, {}), **controller[key]}
+                    if key == "visibility" else controller[key]
+                )
     return result
 
 
