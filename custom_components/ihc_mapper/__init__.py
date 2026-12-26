@@ -22,6 +22,7 @@ from homeassistant.exceptions import ConfigEntryNotReady
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import label_registry as lr
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
 from ihcsdk.ihccontroller import IHCController
@@ -48,7 +49,7 @@ from .controller import (
     read_controller_time_settings,
     read_wireless_statuses,
 )
-from .yaml_overrides import controller_yaml_config, resolve_yaml_overrides
+from .yaml_overrides import controller_yaml_config, resolve_yaml_overrides, yaml_override_issues
 from .yaml_schema import validate_yaml_config
 from .fb_settings import read_function_block_settings
 from .coordinator import read_runtime_values
@@ -385,6 +386,30 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
         async_apply_visibility_rules,
     )
     return True
+
+
+def _update_yaml_override_issue(
+    hass: HomeAssistant, entry: ConfigEntry, issues: list[str]
+) -> None:
+    """Report skipped overrides without preventing the entry from loading."""
+    issue_id = f"yaml_overrides_{entry.entry_id}"
+    if not issues:
+        ir.async_delete_issue(hass, DOMAIN, issue_id)
+        return
+    limit = 20
+    details = "\n".join(f"- {issue}" for issue in issues[:limit])
+    if len(issues) > limit:
+        details += f"\n- And {len(issues) - limit} more."
+    ir.async_create_issue(
+        hass,
+        DOMAIN,
+        issue_id,
+        config_entry_id=entry.entry_id,
+        is_fixable=False,
+        severity=ir.IssueSeverity.WARNING,
+        translation_key="yaml_override_skipped",
+        translation_placeholders={"details": details},
+    )
 
 
 async def _async_reload_yaml(hass: HomeAssistant) -> None:
@@ -826,6 +851,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         for key in hcs_defaults.get("visibility", {})
     )
     yaml_config = merge_controller_defaults(hcs_defaults, yaml_config)
+    _update_yaml_override_issue(hass, entry, yaml_override_issues(project, yaml_config))
     yaml_roles, yaml_fb_types, yaml_products, yaml_visibility = resolve_yaml_overrides(project, yaml_config)
     function_block_role_overrides.update(yaml_roles)
     function_block_roles.update(yaml_roles)
@@ -1081,6 +1107,11 @@ def _enabled_resource_ids(
             enabled.add(resource_id)
     return enabled
 
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Remove entry-specific repair issues."""
+    ir.async_delete_issue(hass, DOMAIN, f"yaml_overrides_{entry.entry_id}")
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
