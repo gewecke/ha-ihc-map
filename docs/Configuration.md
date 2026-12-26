@@ -235,7 +235,5 @@ Set the option to `true` to show the other outputs by default. Individual
 
 ## HCS controller defaults
 
-IHC Mapper also accepts project-wide defaults from the HCS project metadata.
-Local YAML settings override them per option. The [metadata format](HCS-Controller-Defaults.md)
-describes the fields and publishing requirements. HCS must publish this
-extension into the project before Mapper can use it.
+House Control Studio can supply configuration defaults through project metadata.
+Local YAML settings take precedence over HCS defaults for each option.
