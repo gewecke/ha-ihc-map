@@ -65,6 +65,8 @@ from .visibility import (
 from .traffic import IHCControllerTrafficProxy, IHCResourceTraffic
 from .metadata import (
     ProjectMetadataIndex,
+    controller_defaults,
+    merge_controller_defaults,
     has_hcs_metadata,
     referenced_role_settings,
     resolve_project_roles,
@@ -164,6 +166,7 @@ class IHCMapRuntimeData:
     controller_visibility: dict[tuple[str | None, str], bool] = field(default_factory=dict)
     slave_targets_by_label: dict[str, dict[str, str]] = field(default_factory=dict)
     slave_label_manager: Any = None
+    hcs_controller_defaults_applied: bool = False
     hcs_metadata_detected: bool = False
     hcs_product_preferences_applied: bool = False
     hcs_function_block_roles: dict[int, str] = field(default_factory=dict)
@@ -243,7 +246,7 @@ class IHCMapRuntimeData:
     @property
     def hcs_metadata_status(self) -> str:
         """Summarize whether detected HCS metadata currently affects Mapper."""
-        if self.hcs_product_preferences_applied or any(
+        if self.hcs_controller_defaults_applied or self.hcs_product_preferences_applied or any(
             resource_id not in self.function_block_role_overrides
             for resource_id in self.hcs_function_block_roles
         ) or any(
@@ -814,6 +817,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         project_id1=project.id1,
         controller_ip=controller_ip,
     )
+    hcs_defaults = controller_defaults(project.metadata_xml)
+    local_visibility = yaml_config.get("visibility", {})
+    hcs_defaults_applied = (
+        "unlinked_fb_inputs" in hcs_defaults and "unlinked_fb_inputs" not in yaml_config
+    ) or any(
+        key not in local_visibility
+        for key in hcs_defaults.get("visibility", {})
+    )
+    yaml_config = merge_controller_defaults(hcs_defaults, yaml_config)
     yaml_roles, yaml_fb_types, yaml_products, yaml_visibility = resolve_yaml_overrides(project, yaml_config)
     function_block_role_overrides.update(yaml_roles)
     function_block_roles.update(yaml_roles)
@@ -864,6 +876,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         yaml_visibility=yaml_visibility,
         unlinked_role_defaults=unlinked_role_defaults,
         controller_visibility=controller_visibility,
+        hcs_controller_defaults_applied=hcs_defaults_applied,
         hcs_metadata_detected=(
             project.metadata_xml is not None
             and has_hcs_metadata(project.metadata_xml)
