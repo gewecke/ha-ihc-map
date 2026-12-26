@@ -24,51 +24,30 @@ def _list(value: object, path: str) -> list:
     return value
 
 
-def _valid_id(value: object) -> bool:
-    """Return whether a value is a non-negative decimal IHC ID."""
-    if isinstance(value, bool):
-        return False
-    if isinstance(value, int):
-        return value >= 0
-    if isinstance(value, str) and value.isascii() and value.isdecimal():
-        try:
-            return int(value) >= 0
-        except ValueError:
-            return False
-    return False
-
-
-def _id(value: object, path: str) -> None:
-    if not _valid_id(value):
-        raise ValueError(f"{path} must be a non-negative decimal ID")
-
-
 def _options(item: dict[str, Any], path: str) -> None:
     if "visible" in item and not isinstance(item["visible"], bool):
         raise ValueError(f"{path}.visible must be a boolean")
     if "entity_type" in item and item["entity_type"] not in ("light", "switch"):
         raise ValueError(f"{path}.entity_type must be light or switch")
-    if "role" in item and item["role"] not in ("state", "pulse"):
-        raise ValueError(f"{path}.role must be state or pulse")
+    # Roles and guards are validated during setup against the loaded project.
+
 
 
 def _resource(value: object, path: str) -> None:
-    item = _mapping(value, path, {"resource_id", "entity_type", "role", "visible"})
+    item = _mapping(value, path, {"resource_id", "entity_type", "role", "role_when", "visible"})
     if "resource_id" not in item:
         raise ValueError(f"{path}.resource_id is required")
-    _id(item["resource_id"], f"{path}.resource_id")
     _options(item, path)
 
 
 def _function_block(value: object, path: str) -> None:
-    item = _mapping(value, path, {"element_id", "resource_id", "entity_type", "role", "visible", "resources"})
+    item = _mapping(value, path, {"element_id", "resource_id", "entity_type", "role", "role_when", "visible", "resources", "light_output"})
     if ("element_id" in item) == ("resource_id" in item):
         raise ValueError(f"{path} must specify exactly one of element_id or resource_id")
     if "resource_id" in item:
         _resource(item, path)
         return
-    _id(item["element_id"], f"{path}.element_id")
-    if "role" in item:
+    if "role" in item or "role_when" in item:
         raise ValueError(f"{path}.role belongs on an individual resource")
     _options(item, path)
     for index, resource in enumerate(_list(item.get("resources", []), f"{path}.resources")):
@@ -79,37 +58,7 @@ def _product(value: object, path: str) -> None:
     item = _mapping(value, path, {"element_id", "entity_type", "visible"})
     if "element_id" not in item:
         raise ValueError(f"{path}.element_id is required")
-    _id(item["element_id"], f"{path}.element_id")
     _options(item, path)
-
-
-def _skip_invalid_ids(item: dict[str, Any]) -> dict[str, Any]:
-    """Discard unusable element/resource entries without losing other overrides."""
-    cleaned = dict(item)
-    blocks = item.get("function_blocks")
-    if isinstance(blocks, list):
-        valid_blocks = []
-        for block in blocks:
-            if not isinstance(block, dict):
-                continue
-            ids = [key for key in ("element_id", "resource_id") if key in block]
-            if len(ids) != 1 or not _valid_id(block[ids[0]]):
-                continue
-            block = dict(block)
-            if isinstance(block.get("resources"), list):
-                block["resources"] = [
-                    resource for resource in block["resources"]
-                    if isinstance(resource, dict) and _valid_id(resource.get("resource_id"))
-                ]
-            valid_blocks.append(block)
-        cleaned["function_blocks"] = valid_blocks
-    products = item.get("products")
-    if isinstance(products, list):
-        cleaned["products"] = [
-            product for product in products
-            if isinstance(product, dict) and _valid_id(product.get("element_id"))
-        ]
-    return cleaned
 
 
 def _overrides(item: dict[str, Any], path: str) -> None:
@@ -133,14 +82,15 @@ def validate_yaml_config(value: object) -> dict[str, Any]:
     if value is None:
         return {}
     raw = _mapping(value, "ihc_mapper", {*CONTROLLER_OPTIONS, "controllers"})
-    item = _skip_invalid_ids(raw)
+    # ID validity depends on the loaded project and is reported through Repairs.
+    item = dict(raw)
     _overrides(item, "ihc_mapper")
     controllers = _list(item.get("controllers", []), "ihc_mapper.controllers")
     if "controllers" in item:
         item["controllers"] = []
     for index, entry in enumerate(controllers):
         path = f"ihc_mapper.controllers[{index}]"
-        controller = _skip_invalid_ids(_mapping(entry, path, {"serial", "id1", "ip", *CONTROLLER_OPTIONS}))
+        controller = dict(_mapping(entry, path, {"serial", "id1", "ip", *CONTROLLER_OPTIONS}))
         if not any(key in controller for key in ("serial", "id1", "ip")):
             raise ValueError(f"{path} requires serial, id1, or ip")
         if "serial" in controller and (
@@ -153,4 +103,4 @@ def validate_yaml_config(value: object) -> dict[str, Any]:
             raise ValueError(f"{path}.ip must be an IP address without a scheme or port")
         _overrides(controller, path)
         item["controllers"].append(controller)
-    return raw
+    return item
