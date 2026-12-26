@@ -135,16 +135,25 @@ def controller_visibility_defaults(
     project: IHCRunningProject,
     function_blocks_visible: bool | None,
     product_keypress_visible: bool | None,
+    function_block_interlinks_visible: bool | None = None,
 ) -> dict[tuple[str | None, str], bool]:
     """Build optional controller defaults for runtime I/O and product buttons."""
     defaults: dict[tuple[str | None, str], bool] = {}
     for location in project.locations:
         for element in location.elements:
-            if element.kind == "function_block" and function_blocks_visible is not None:
+            if element.kind == "function_block":
                 for resource in element.function_block_resources:
+                    visible = function_blocks_visible
+                    if (
+                        function_block_interlinks_visible is not None
+                        and function_block_resource_hidden_by_default(resource)
+                    ):
+                        visible = function_block_interlinks_visible
+                    if visible is None:
+                        continue
                     prefix = "ihc_input_" if resource.direction == "inputs" else "ihc_output_"
                     for suffix in ("", "_events"):
-                        defaults[(None, f"{prefix}{resource.id}{suffix}")] = function_blocks_visible
+                        defaults[(None, f"{prefix}{resource.id}{suffix}")] = visible
             elif (
                 element.kind == "product"
                 and product_keypress_visible is not None
