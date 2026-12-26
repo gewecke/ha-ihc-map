@@ -7,6 +7,7 @@ import logging
 from typing import Any
 
 _LOGGER = logging.getLogger(__name__)
+CONTROLLER_OPTIONS = ("function_blocks", "products", "unlinked_fb_inputs", "function_blocks_visible", "product_keypress_visible")
 _BOOLEAN_TYPES = {"resource_input", "resource_output", "resource_flag"}
 
 
@@ -54,8 +55,8 @@ def controller_yaml_config(
         return {}
     result: dict[str, Any] = {}
     if single_controller:
-        result = {key: config[key] for key in ("function_blocks", "products") if key in config}
-    elif config.get("function_blocks") or config.get("products"):
+        result = {key: config[key] for key in CONTROLLER_OPTIONS if key in config}
+    elif any(key in config for key in CONTROLLER_OPTIONS):
         _LOGGER.warning("Ignoring unscoped IHC Mapper YAML overrides with multiple controllers")
     controllers = config.get("controllers", [])
     if not isinstance(controllers, list):
@@ -78,7 +79,7 @@ def controller_yaml_config(
             expected_id1 = _project_id_hex(controller["id1"])
             if expected_id1 is None or actual_id1 is None or expected_id1 != actual_id1:
                 continue
-        for key in ("function_blocks", "products"):
+        for key in CONTROLLER_OPTIONS:
             if key in controller:
                 result[key] = controller[key]
     return result
