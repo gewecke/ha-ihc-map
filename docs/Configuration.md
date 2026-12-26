@@ -179,6 +179,10 @@ ihc_mapper:
 
 ## Finding IDs
 
+We recommend House Control Studio (HCS) for inspecting the IHC project and
+its resource IDs. HCS can also supply supported settings through project
+metadata, reducing the need to look up IDs or maintain YAML overrides.
+
 ### Element ID
 
 On the product or function-block device page in Home Assistant, open **Device
@@ -235,5 +239,11 @@ Set the option to `true` to show the other outputs by default. Individual
 
 ## HCS controller defaults
 
-House Control Studio can supply configuration defaults through project metadata.
-Local YAML settings take precedence over HCS defaults for each option.
+House Control Studio can supply configuration defaults automatically through
+project metadata. This lets you manage supported settings in HCS without
+maintaining a separate IHC Mapper section in Home Assistant's
+`configuration.yaml`.
+
+Save and upload the project to the controller, then reload IHC Mapper to read
+the updated metadata. Local YAML settings remain available and take precedence
+over HCS defaults for each option.
