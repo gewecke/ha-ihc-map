@@ -255,15 +255,30 @@ visibility of the element's I/O entities or an individual resource. It does
 not enable disabled entities. Entities explicitly hidden by a user remain hidden.
 Without an override, the existing mapping and visibility rules apply.
 
-With one controller, the top-level lists apply to it. With multiple controllers,
-scope overrides by the serial number reported by each controller.
+With one controller, the top-level lists apply to it. To scope overrides to a
+project, use its ID1 in `controllers`. Quote ID1 as eight hexadecimal digits.
+A section is ignored when the loaded project's ID1 does not match. You can also
+select by controller serial, or specify both fields to require both to match.
+Two controllers running the same project can share an ID1.
 
 ```yaml
 ihc_mapper:
   controllers:
-    - serial: "CN1234567890"
+    - id1: "10163A02"
       function_blocks:
         - resource_id: 1522525
           entity_type: light
           visible: true
+```
+
+To restrict a section to one physical controller as well, add its serial:
+
+```yaml
+ihc_mapper:
+  controllers:
+    - id1: "10163A02"
+      serial: "CN1234567890"
+      products:
+        - element_id: 1234568
+          entity_type: light
 ```
