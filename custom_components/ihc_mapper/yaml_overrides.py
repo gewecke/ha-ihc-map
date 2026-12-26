@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ipaddress
 import logging
 from typing import Any
 
@@ -33,9 +34,20 @@ def _project_id_hex(value: object) -> str | None:
     return text.upper().zfill(8)
 
 
+def _ip_address(value: object) -> str | None:
+    """Normalize an IP literal, including equivalent IPv6 spellings."""
+    if not isinstance(value, str):
+        return None
+    try:
+        return str(ipaddress.ip_address(value.strip().removeprefix("[").removesuffix("]")))
+    except ValueError:
+        return None
+
+
 def controller_yaml_config(
     config: object, serial: str | None, single_controller: bool,
     project_id1: str | None = None,
+    controller_ip: str | None = None,
 ) -> dict[str, Any]:
     """Select overrides matching the controller serial and/or loaded project ID1."""
     if not isinstance(config, dict):
@@ -52,11 +64,15 @@ def controller_yaml_config(
     for controller in controllers:
         if not isinstance(controller, dict):
             continue
-        if "serial" not in controller and "id1" not in controller:
+        if not any(key in controller for key in ("serial", "id1", "ip")):
             continue
         if "serial" in controller:
             expected_serial = controller["serial"]
             if not isinstance(expected_serial, str) or not serial or expected_serial.strip().casefold() != serial.strip().casefold():
+                continue
+        if "ip" in controller:
+            expected_ip = _ip_address(controller["ip"])
+            if expected_ip is None or expected_ip != _ip_address(controller_ip):
                 continue
         if "id1" in controller:
             expected_id1 = _project_id_hex(controller["id1"])
