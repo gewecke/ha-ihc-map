@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
 from .const import BUTTON_PRODUCT_IDS
 from .controller import IHCFunctionBlockResource, IHCRunningProject
 
@@ -169,3 +171,32 @@ def entity_visibility_default(entity, defaults: dict[tuple[str | None, str], boo
     return defaults.get(
         (entity.domain, entity.unique_id), defaults.get((None, entity.unique_id))
     )
+
+
+def light_function_block_visibility_defaults(
+    project: IHCRunningProject,
+    is_main_light: Callable,
+    secondary_visible: bool | None,
+) -> dict[tuple[str | None, str], bool]:
+    """Show main lights and apply the configured default to their other outputs."""
+    defaults: dict[tuple[str | None, str], bool] = {}
+    if secondary_visible is None:
+        return defaults
+    for location in project.locations:
+        for element in location.elements:
+            if element.kind != "function_block":
+                continue
+            outputs = [
+                resource for resource in element.function_block_resources
+                if resource.direction == "outputs"
+            ]
+            main_ids = {
+                resource.id for resource in outputs if is_main_light(element, resource)
+            }
+            if not main_ids:
+                continue
+            for resource in outputs:
+                visible = True if resource.id in main_ids else secondary_visible
+                for suffix in ("", "_events"):
+                    defaults[(None, f"ihc_output_{resource.id}{suffix}")] = visible
+    return defaults
