@@ -171,14 +171,8 @@ runtime representations and value options need explicit handling.
 - Investigate intermittent delays in Home Assistant UI commands. The delay has
   been verified before the light service call reaches IHC Mapper; its handler,
   write queue, and controller request respond promptly. The cause remains open.
-- Consider a configuration option for unlinked Boolean function-block inputs,
-  which currently act as momentary keypress buttons.
 - Review product `_0x2207` (D/A converter with binary output) and decide whether
   its output should also be represented as a Home Assistant number entity.
-- Add a setup option to configure wall plug products to appear as lights.
-- Add setup options to control the default visibility rules for function-block
-  inputs and outputs.
-- Consider a configuration option to make product keypress buttons visible.
 - Keep the rule-based default visibility topic open for additional rules.
   Current defaults: button and doorbell event entities and all product and
   function-block keypress button controls are hidden. Other entities are
