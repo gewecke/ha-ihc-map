@@ -52,6 +52,7 @@ from .controller import (
 from .yaml_overrides import controller_yaml_config
 from .yaml_repairs import resolve_and_report_yaml_overrides
 from .yaml_schema import validate_yaml_config
+from .yaml_native import compile_native_yaml
 from .fb_settings import read_function_block_settings
 from .coordinator import read_runtime_values
 from .visibility import (
@@ -587,6 +588,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         if project.metadata_xml is not None
         else None
     )
+    yaml_config = controller_yaml_config(
+        hass.data.get(f"{DOMAIN}_yaml", {}),
+        controller_info.get("serial_number"),
+        len(hass.config_entries.async_entries(DOMAIN)) == 1,
+        project_id1=project.id1,
+        controller_ip=controller_ip,
+    )
+    _, _, yaml_setting_ids, _ = compile_native_yaml(project, yaml_config, {})
     role_setting_ids: set[int] = set()
     if project.metadata_xml is not None:
         for block in project.function_block_xml.values():
@@ -604,6 +613,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     settings_ids = _enabled_resource_ids(
         hass, entry, settings_ids, "ihc_setting_", default_enabled=True
     )
+    role_setting_ids.update(yaml_setting_ids)
     settings_ids.update(role_setting_ids)
 
     wireless_serials = {
@@ -812,13 +822,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         project,
         entry.options.get(CONF_PRODUCT_ENTITY_OVERRIDES, {}),
     )
-    yaml_config = controller_yaml_config(
-        hass.data.get(f"{DOMAIN}_yaml", {}),
-        controller_info.get("serial_number"),
-        len(hass.config_entries.async_entries(DOMAIN)) == 1,
-        project_id1=project.id1,
-        controller_ip=controller_ip,
-    )
     hcs_defaults = controller_defaults(project.metadata_xml)
     local_visibility = yaml_config.get("visibility", {})
     hcs_defaults_applied = (
@@ -829,8 +832,23 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     )
     yaml_config = merge_controller_defaults(hcs_defaults, yaml_config)
     yaml_roles, yaml_fb_types, yaml_products, yaml_visibility = (
-        resolve_and_report_yaml_overrides(hass, entry, project, yaml_config)
+        resolve_and_report_yaml_overrides(
+            hass, entry, project, yaml_config, settings_coordinator.data or {}
+        )
     )
+    _, yaml_light_selections, _, _ = compile_native_yaml(
+        project, yaml_config, settings_coordinator.data or {}
+    )
+    for location in project.locations:
+        for element in location.elements:
+            if element.id not in yaml_light_selections or element.kind != "function_block":
+                continue
+            function_block_light_outputs.difference_update(
+                resource.id for resource in element.function_block_resources
+            )
+            selected = yaml_light_selections[element.id]
+            if selected is not None:
+                function_block_light_outputs.add(selected)
     function_block_role_overrides.update(yaml_roles)
     function_block_roles.update(yaml_roles)
     unlinked_role_defaults = unlinked_function_block_role_defaults(
