@@ -95,6 +95,6 @@ handled according to their capabilities.
 - Keep default visibility rules open to further refinement as new use cases
   appear.
 
-Intermittent UI command delays have been observed before the service call
-reaches Mapper. The observed handler, write queue and controller request
-were prompt. Revisit this if new timing evidence points to Mapper.
+The previously observed UI delays and sluggishness were resolved after the
+polling update filtering was fixed. Further polling review concerns additional
+load reduction.
