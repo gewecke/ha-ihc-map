@@ -207,13 +207,13 @@ The integration loads the running project during setup. Reload it after
 changing the controller project to discover updated devices and resources.
 Other follow-up work is listed in the [architecture notes](docs/architecture.md).
 
+## Manual overrides
+
+You can override automatic entity mapping and default visibility in
+`configuration.yaml`. See the [configuration guide](docs/Configuration.md) for
+examples and controller selection options.
+
 ## Third-party software
 
-IHC Mapper uses the `ihcsdk` Python package by Jens Nielsen for communication
-with IHC controllers, including runtime value notifications. The package is
-available from [PyPI](https://pypi.org/project/ihcsdk/) and its source is at
-[dingusdk/PythonIhcSdk](https://github.com/dingusdk/PythonIhcSdk). It is
-licensed under GPL-3.0-or-later. IHC Mapper depends on the published package; it
-does not include a copy of the SDK source.
-
-See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for the dependency notice.
+Dependency attribution and license information are in
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

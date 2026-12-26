@@ -70,6 +70,7 @@ async def async_setup_entry(
             element.id,
             resource,
             is_dimmable=True,
+            main_light=runtime.function_block_light_is_main(element, resource),
         )
         for location in runtime.project.locations
         for element in location.elements
@@ -86,6 +87,7 @@ async def async_setup_entry(
             element.id,
             resource,
             is_dimmable=False,
+            main_light=runtime.function_block_light_is_main(element, resource),
         )
         for location in runtime.project.locations
         for element in location.elements
@@ -444,6 +446,7 @@ class IHCOutputSlaveLabelSelect(CoordinatorEntity, SelectEntity):
         resource: IHCOutput | IHCFunctionBlockResource,
         *,
         is_dimmable: bool,
+        main_light: bool = False,
     ) -> None:
         """Create a device-scoped label selector for one IHC output."""
         super().__init__(runtime.output_coordinator)
@@ -453,7 +456,7 @@ class IHCOutputSlaveLabelSelect(CoordinatorEntity, SelectEntity):
         self._is_dimmable = is_dimmable
         self._none_option = "No slave label"
         self._attr_unique_id = f"ihc_output_light_slave_{resource.id}"
-        self._attr_name = f"Slave label for {resource.name}"
+        self._attr_name = "Slave label" if main_light else f"Slave label for {resource.name}"
         device_kind = (
             "functionblock" if element_kind == "function_block" else element_kind
         )
