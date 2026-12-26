@@ -259,7 +259,9 @@ With one controller, the top-level lists apply to it. To scope overrides to a
 project, use its ID1 in `controllers`. Quote ID1 as eight hexadecimal digits.
 A section is ignored when the loaded project's ID1 does not match. You can also
 select by controller serial, or specify both fields to require both to match.
-Two controllers running the same project can share an ID1.
+Two controllers running the same project can share an ID1. You can also use
+`ip` to match the configured controller IP address. All specified selectors
+must match. Quote IP addresses and omit the scheme and port.
 
 ```yaml
 ihc_mapper:
@@ -282,3 +284,17 @@ ihc_mapper:
         - element_id: 1234568
           entity_type: light
 ```
+
+To select a controller by IP address, use:
+
+```yaml
+ihc_mapper:
+  controllers:
+    - ip: "192.168.4.11"
+      id1: "10163A02"
+      function_blocks:
+        - element_id: 1234567
+          entity_type: light
+```
+
+This section applies only when both the configured IP and project ID1 match.
