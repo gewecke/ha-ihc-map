@@ -128,14 +128,29 @@ ihc_mapper:
 
 ## Finding IDs
 
-ID1 is shown in the controller's device information. For `element_id`, use
-the decimal ID shown under **Serial number** on the product or function-block
-device page. This is the element's `id` attribute in the project.
+### Element ID
 
-For `resource_id`, extract the decimal ID of the individual input, output, or
-other supported function-block resource from the IHC project file. You can
-inspect the project using House Control Studio (HCS) or LK's Visual application
-for Windows. The resource ID can differ from the element ID shown in Home
-Assistant.
+On the product or function-block device page in Home Assistant, open **Device
+info** and copy the **Serial number**. IHC Mapper displays the decimal element
+ID in this field. Use it as `element_id`.
 
-Quote ID1 and IP addresses in YAML to preserve their formatting.
+### Resource ID
+
+Each input and output inside a function block has its own resource ID. To find
+it, open the IHC project in House Control Studio (HCS) or LK Visual for Windows
+and inspect the individual resource. Use its decimal ID as `resource_id`.
+
+For example, a function block with element ID `1234567` might contain an output
+with resource ID `1522522`. To override that output alone, enter
+
+```yaml
+ihc_mapper:
+  function_blocks:
+    - element_id: 1234567
+      resources:
+        - resource_id: 1522522
+          entity_type: switch
+```
+
+ID1 is the project ID shown in the controller's device information. Quote ID1
+and IP addresses in YAML to preserve their formatting.
