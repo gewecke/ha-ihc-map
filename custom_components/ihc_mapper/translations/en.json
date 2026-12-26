@@ -51,5 +51,11 @@
       "name": "Apply visibility rules",
       "description": "Reapply the current IHC Mapper visibility rules to all IHC Mapper entities. This overrides manual visibility choices for those entities."
     }
+  },
+  "issues": {
+    "yaml_override_skipped": {
+      "title": "IHC Mapper skipped configuration overrides",
+      "description": "Some YAML overrides could not be applied. Other valid overrides and the integration continue to run.\n\n{details}\n\nCheck the IDs and supported options in your IHC project, then reload IHC Mapper."
+    }
   }
 }
