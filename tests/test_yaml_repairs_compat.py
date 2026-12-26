@@ -66,7 +66,7 @@ class RepairsCompatibilityTest(unittest.TestCase):
             id=123, direction="outputs", resource_type="resource_output"
         )
         block = types.SimpleNamespace(
-            id=10, kind="function_block", function_block_resources=[resource]
+            id=10, kind="function_block", function_block_resources=[resource], function_block_settings=[]
         )
         project = types.SimpleNamespace(
             locations=[types.SimpleNamespace(elements=[block])]
