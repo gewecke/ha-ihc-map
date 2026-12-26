@@ -207,6 +207,12 @@ The integration loads the running project during setup. Reload it after
 changing the controller project to discover updated devices and resources.
 Other follow-up work is listed in the [architecture notes](docs/architecture.md).
 
+## Manual overrides
+
+You can override automatic entity mapping and default visibility in
+`configuration.yaml`. See the [configuration guide](docs/Configuration.md) for
+examples and controller selection options.
+
 ## Third-party software
 
 IHC Mapper uses the `ihcsdk` Python package by Jens Nielsen for communication
