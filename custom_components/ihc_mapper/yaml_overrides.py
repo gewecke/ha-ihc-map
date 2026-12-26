@@ -19,10 +19,25 @@ def _id(value: object) -> int | None:
     return result if result >= 0 else None
 
 
+def _project_id_hex(value: object) -> str | None:
+    """Normalize a displayed hexadecimal project ID to eight uppercase digits."""
+    if isinstance(value, bool) or not isinstance(value, (str, int)):
+        return None
+    text = str(value).strip().lower()
+    if text.startswith("_0x"):
+        text = text[3:]
+    elif text.startswith("0x"):
+        text = text[2:]
+    if not 1 <= len(text) <= 8 or any(c not in "0123456789abcdef" for c in text):
+        return None
+    return text.upper().zfill(8)
+
+
 def controller_yaml_config(
-    config: object, serial: str | None, single_controller: bool
+    config: object, serial: str | None, single_controller: bool,
+    project_id1: str | None = None,
 ) -> dict[str, Any]:
-    """Select unscoped settings only when there is one controller."""
+    """Select overrides matching the controller serial and/or loaded project ID1."""
     if not isinstance(config, dict):
         return {}
     result: dict[str, Any] = {}
@@ -33,11 +48,23 @@ def controller_yaml_config(
     controllers = config.get("controllers", [])
     if not isinstance(controllers, list):
         controllers = []
+    actual_id1 = _project_id_hex(project_id1)
     for controller in controllers:
-        if isinstance(controller, dict) and serial and str(controller.get("serial", "")).casefold() == serial.casefold():
-            for key in ("function_blocks", "products"):
-                if key in controller:
-                    result[key] = controller[key]
+        if not isinstance(controller, dict):
+            continue
+        if "serial" not in controller and "id1" not in controller:
+            continue
+        if "serial" in controller:
+            expected_serial = controller["serial"]
+            if not isinstance(expected_serial, str) or not serial or expected_serial.strip().casefold() != serial.strip().casefold():
+                continue
+        if "id1" in controller:
+            expected_id1 = _project_id_hex(controller["id1"])
+            if expected_id1 is None or actual_id1 is None or expected_id1 != actual_id1:
+                continue
+        for key in ("function_blocks", "products"):
+            if key in controller:
+                result[key] = controller[key]
     return result
 
 
