@@ -46,7 +46,7 @@ multiple controllers, use `controllers`.
 
 | Variable | Type | Description |
 | --- | --- | --- |
-| `element_id` | integer | IHC function-block element ID. Specify this or `resource_id`. |
+| `element_id` | integer | ID of the function-block element itself. Specify this or `resource_id`. |
 | `resource_id` | integer | IHC resource ID for an individual override. |
 | `entity_type` | string | Optional. `light` or `switch` for eligible binary outputs. |
 | `role` | string | Optional. `state` or `pulse` for an individual Boolean resource. |
@@ -61,7 +61,7 @@ also be a light or switch.
 
 | Variable | Type | Description |
 | --- | --- | --- |
-| `element_id` | integer | Required. IHC product element ID. |
+| `element_id` | integer | Required. ID of the product element itself. |
 | `entity_type` | string | Optional. `light` or `switch` for products eligible for this preference. |
 | `visible` | boolean | Optional. Override default entity visibility. |
 
@@ -128,6 +128,8 @@ ihc_mapper:
 
 ## Finding IDs
 
-ID1 is shown in the controller's device information. Element and resource IDs
-are decimal IHC IDs from the project. Quote ID1 and IP addresses in YAML to
-preserve their formatting.
+ID1 is shown in the controller's device information. For `element_id`, use
+the decimal `id` attribute of the product or function-block element in the
+project. For `resource_id`, use the decimal ID of the individual input, output,
+or other supported function-block resource inside that element. These IDs can
+differ. Quote ID1 and IP addresses in YAML to preserve their formatting.
