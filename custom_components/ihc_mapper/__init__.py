@@ -756,6 +756,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         hass.data.get(f"{DOMAIN}_yaml", {}),
         controller_info.get("serial_number"),
         len(hass.config_entries.async_entries(DOMAIN)) == 1,
+        project_id1=project.id1,
     )
     yaml_roles, yaml_fb_types, yaml_products, yaml_visibility = resolve_yaml_overrides(project, yaml_config)
     function_block_role_overrides.update(yaml_roles)
