@@ -9,7 +9,10 @@ configuration** to validate the file. IHC Mapper checks option names, types,
 IDs and controller selectors. Checking does not connect to the controller or
 verify that an ID exists in the project.
 
-Restart Home Assistant to apply changes.
+Reload the IHC Mapper integration to apply changes. If the new YAML cannot be
+loaded or validated, IHC Mapper retains the last valid overrides and logs the
+error. With multiple controllers, reload each IHC Mapper config entry to
+apply its overrides.
 
 ## YAML configuration
 
