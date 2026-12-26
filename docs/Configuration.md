@@ -132,6 +132,10 @@ ID1 is shown in the controller's device information. For `element_id`, use
 the decimal ID shown under **Serial number** on the product or function-block
 device page. This is the element's `id` attribute in the project.
 
-For `resource_id`, use the decimal ID of the individual input, output, or other
-supported function-block resource inside that element. These IDs can differ.
+For `resource_id`, extract the decimal ID of the individual input, output, or
+other supported function-block resource from the IHC project file. You can
+inspect the project using House Control Studio (HCS) or LK's Visual application
+for Windows. The resource ID can differ from the element ID shown in Home
+Assistant.
+
 Quote ID1 and IP addresses in YAML to preserve their formatting.
