@@ -54,6 +54,7 @@ from .fb_settings import read_function_block_settings
 from .coordinator import read_runtime_values
 from .visibility import (
     controller_visibility_defaults,
+    light_function_block_visibility_defaults,
     entity_visibility_default,
     unlinked_function_block_role_defaults,
     disabled_by_default_entity_unique_ids,
@@ -875,6 +876,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             for element in location.elements
         ),
         hcs_function_block_roles=hcs_function_block_roles,
+    )
+
+    controller_visibility.update(
+        light_function_block_visibility_defaults(
+            project,
+            entry.runtime_data.function_block_light_is_main,
+            yaml_config.get("light_function_block_secondary_outputs_visible"),
+        )
     )
 
     mark_phase("create runtime data")
