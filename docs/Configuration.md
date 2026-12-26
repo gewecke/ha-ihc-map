@@ -1,10 +1,15 @@
 # Configuration
 
-## YAML entity overrides
+IHC Mapper is configured through the Home Assistant integration setup. You can
+optionally use `configuration.yaml` to override how selected IHC resources are
+mapped to entities.
 
-Use `configuration.yaml` to override automatic mapping for selected products
-and function blocks. IDs are decimal IHC IDs. Restart Home Assistant after
-editing the configuration.
+After editing `configuration.yaml`, restart Home Assistant.
+
+## YAML configuration
+
+Add an `ihc_mapper` section to your `configuration.yaml`. With one configured
+controller, the following lists apply to that controller.
 
 ```yaml
 ihc_mapper:
@@ -24,25 +29,68 @@ ihc_mapper:
       visible: true
 ```
 
-For function blocks, `entity_type` can be `light` or `switch` for binary
-outputs. `role` can be `state` or `pulse` for Boolean resources. A pulse
-resource cannot also be a light or switch. An element-level entity type applies
-to its eligible binary outputs; individual resources can override it.
-Product entity types apply only to products eligible for the light/switch
-preference. Native dimming and specialized product types retain their mapping.
+## Configuration variables
 
-`visible` is optional. Set it to `true` or `false` to override the default
-visibility of the element's I/O entities or an individual resource. It does
-not enable disabled entities. Entities explicitly hidden by a user remain hidden.
-Without an override, the existing mapping and visibility rules apply.
+### `ihc_mapper`
 
-With one controller, the top-level lists apply to it. To scope overrides to a
-project, use its ID1 in `controllers`. Quote ID1 as eight hexadecimal digits.
-A section is ignored when the loaded project's ID1 does not match. You can also
-select by controller serial, or specify both fields to require both to match.
-Two controllers running the same project can share an ID1. You can also use
-`ip` to match the configured controller IP address. All specified selectors
-must match. Quote IP addresses and omit the scheme and port.
+| Variable | Type | Description |
+| --- | --- | --- |
+| `function_blocks` | list | Optional. Function-block overrides. |
+| `products` | list | Optional. Product overrides. |
+| `controllers` | list | Optional. Overrides scoped to a controller or project. |
+
+Top-level lists apply only when exactly one controller is configured. For
+multiple controllers, use `controllers`.
+
+### Function blocks
+
+| Variable | Type | Description |
+| --- | --- | --- |
+| `element_id` | integer | IHC function-block element ID. Specify this or `resource_id`. |
+| `resource_id` | integer | IHC resource ID for an individual override. |
+| `entity_type` | string | Optional. `light` or `switch` for eligible binary outputs. |
+| `role` | string | Optional. `state` or `pulse` for an individual Boolean resource. |
+| `visible` | boolean | Optional. Override default entity visibility. |
+| `resources` | list | Optional. Individual resource overrides within an element. |
+
+An element-level `entity_type` applies to eligible binary outputs. A resource
+override takes precedence over the element default. A pulse resource cannot
+also be a light or switch.
+
+### Products
+
+| Variable | Type | Description |
+| --- | --- | --- |
+| `element_id` | integer | Required. IHC product element ID. |
+| `entity_type` | string | Optional. `light` or `switch` for products eligible for this preference. |
+| `visible` | boolean | Optional. Override default entity visibility. |
+
+Native dimming and specialized product types retain their mapping.
+
+### Visibility
+
+Set `visible` to `true` or `false` to override the default visibility of the
+element's I/O entities or an individual resource. Resource overrides take
+precedence. This setting does not enable disabled entities. Entities explicitly
+hidden by the user remain hidden.
+
+### Controllers
+
+| Variable | Type | Description |
+| --- | --- | --- |
+| `id1` | string | Project ID1, quoted as eight hexadecimal digits. |
+| `serial` | string | Physical controller serial number. |
+| `ip` | string | Configured controller IP address, without a scheme or port. |
+| `function_blocks` | list | Optional. Function-block overrides for this section. |
+| `products` | list | Optional. Product overrides for this section. |
+
+Specify at least one of `id1`, `serial`, or `ip`. All specified selectors must
+match. A section is ignored if any selector does not match. Two controllers
+running the same project can share an ID1.
+
+## Examples
+
+### Select by project ID1
 
 ```yaml
 ihc_mapper:
@@ -54,7 +102,7 @@ ihc_mapper:
           visible: true
 ```
 
-To restrict a section to one physical controller as well, add its serial:
+### Select by serial and ID1
 
 ```yaml
 ihc_mapper:
@@ -66,7 +114,7 @@ ihc_mapper:
           entity_type: light
 ```
 
-To select a controller by IP address, use:
+### Select by IP address
 
 ```yaml
 ihc_mapper:
@@ -78,4 +126,8 @@ ihc_mapper:
           entity_type: light
 ```
 
-This section applies only when both the configured IP and project ID1 match.
+## Finding IDs
+
+ID1 is shown in the controller's device information. Element and resource IDs
+are decimal IHC IDs from the project. Quote ID1 and IP addresses in YAML to
+preserve their formatting.
