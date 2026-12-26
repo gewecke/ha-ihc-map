@@ -7,7 +7,7 @@ import logging
 from typing import Any
 
 _LOGGER = logging.getLogger(__name__)
-CONTROLLER_OPTIONS = ("function_blocks", "products", "unlinked_fb_inputs", "function_blocks_visible", "function_block_interlinks_visible", "product_keypress_visible")
+CONTROLLER_OPTIONS = ("function_blocks", "products", "unlinked_fb_inputs", "function_blocks_visible", "function_block_interlinks_visible", "light_function_block_secondary_outputs_visible", "product_keypress_visible")
 _BOOLEAN_TYPES = {"resource_input", "resource_output", "resource_flag"}
 
 
