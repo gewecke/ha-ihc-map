@@ -259,3 +259,43 @@ maintaining a separate IHC Mapper section in Home Assistant's
 Save and upload the project to the controller, then reload IHC Mapper to read
 the updated metadata. Local YAML settings remain available and take precedence
 over HCS defaults for each option.
+
+## Copy configuration from House Control Studio
+
+With **HCS Premium**, supported metadata is automatically included in the
+controller upload. After uploading the project and reloading IHC Mapper, no
+additional YAML configuration is required for those settings.
+
+Alternatively, HCS Basic and Premium can copy native IHC Mapper YAML without
+uploading changes to the controller.
+
+1. Load the project used by your controller in HCS.
+2. Open **Library → IHC Mapper**.
+3. Review **IHC Mapper Settings**. To change these settings, first go offline and stop simulation.
+4. Under **Metadata Analysis Summary**, press **Copy Configuration to Clipboard**.
+5. Paste the YAML into Home Assistant's `configuration.yaml`. If an
+   `ihc_mapper` section already exists, merge the generated entries into it.
+   Preserve other controllers and manual configuration. Do not create a second
+   `ihc_mapper` section.
+6. Run **Developer Tools → YAML → Check configuration**, then reload IHC Mapper
+   under **Settings → Devices & services**.
+
+Copying does not require saving or uploading the HCS project. It includes the
+settings currently displayed in HCS, even before pressing **Apply**.
+
+### Setting-dependent mappings
+
+Some function-block resources change between State and Pulse according to a
+block Setting. The copied configuration preserves these conditions. After
+changing a relevant Setting, reload IHC Mapper to read its current value and
+create the appropriate entities.
+
+### Updating the configuration
+
+If you change mappings or preferences in HCS later, copy the configuration
+again, update the corresponding YAML entries, and reload Mapper. The pasted
+YAML does not update automatically through HCS or iCloud.
+
+Local YAML overrides take precedence over HCS metadata downloaded from the
+controller. Remove an override when you want to use the controller's setting
+again.
