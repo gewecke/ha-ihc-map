@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from .yaml_overrides import _ip_address, _project_id_hex
+from .yaml_overrides import CONTROLLER_OPTIONS, _ip_address, _project_id_hex
 
 
 def _mapping(value: object, path: str, keys: set[str]) -> dict[str, Any]:
@@ -74,6 +74,11 @@ def _product(value: object, path: str) -> None:
 
 
 def _overrides(item: dict[str, Any], path: str) -> None:
+    if "unlinked_fb_inputs" in item and item["unlinked_fb_inputs"] not in ("pulse", "state"):
+        raise ValueError(f"{path}.unlinked_fb_inputs must be pulse or state")
+    for key in ("function_blocks_visible", "product_keypress_visible"):
+        if key in item and not isinstance(item[key], bool):
+            raise ValueError(f"{path}.{key} must be a boolean")
     for key, validator in (("function_blocks", _function_block), ("products", _product)):
         for index, entry in enumerate(_list(item.get(key, []), f"{path}.{key}")):
             validator(entry, f"{path}.{key}[{index}]")
@@ -83,11 +88,11 @@ def validate_yaml_config(value: object) -> dict[str, Any]:
     """Validate the integration's YAML without contacting the controller."""
     if value is None:
         return {}
-    item = _mapping(value, "ihc_mapper", {"function_blocks", "products", "controllers"})
+    item = _mapping(value, "ihc_mapper", {*CONTROLLER_OPTIONS, "controllers"})
     _overrides(item, "ihc_mapper")
     for index, entry in enumerate(_list(item.get("controllers", []), "ihc_mapper.controllers")):
         path = f"ihc_mapper.controllers[{index}]"
-        controller = _mapping(entry, path, {"serial", "id1", "ip", "function_blocks", "products"})
+        controller = _mapping(entry, path, {"serial", "id1", "ip", *CONTROLLER_OPTIONS})
         if not any(key in controller for key in ("serial", "id1", "ip")):
             raise ValueError(f"{path} requires serial, id1, or ip")
         if "serial" in controller and (
