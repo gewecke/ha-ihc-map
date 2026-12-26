@@ -9,6 +9,7 @@ from homeassistant.helpers import issue_registry as ir
 
 from .const import DOMAIN
 from .yaml_overrides import resolve_yaml_overrides, yaml_override_issues
+from .yaml_native import compile_native_yaml
 
 if TYPE_CHECKING:
     from homeassistant.config_entries import ConfigEntry
@@ -50,8 +51,12 @@ def _update_yaml_override_issue(
 
 
 def resolve_and_report_yaml_overrides(
-    hass: HomeAssistant, entry: ConfigEntry, project: Any, config: dict[str, Any]
+    hass: HomeAssistant, entry: ConfigEntry, project: Any, config: dict[str, Any],
+    values: dict[int, object] | None = None,
 ) -> tuple[dict[int, str], dict[int, str], dict[int, str], dict[str, bool]]:
     """Resolve valid overrides and report skipped ones during entry setup."""
-    _update_yaml_override_issue(hass, entry, yaml_override_issues(project, config))
-    return resolve_yaml_overrides(project, config)
+    compiled, _, _, native_issues = compile_native_yaml(project, config, values or {})
+    _update_yaml_override_issue(
+        hass, entry, native_issues + yaml_override_issues(project, compiled)
+    )
+    return resolve_yaml_overrides(project, compiled)
