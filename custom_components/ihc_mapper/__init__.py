@@ -53,6 +53,9 @@ from .yaml_schema import validate_yaml_config
 from .fb_settings import read_function_block_settings
 from .coordinator import read_runtime_values
 from .visibility import (
+    controller_visibility_defaults,
+    entity_visibility_default,
+    unlinked_function_block_role_defaults,
     disabled_by_default_entity_unique_ids,
     function_block_output_is_binary_state,
     hidden_function_block_entity_unique_ids,
@@ -156,6 +159,8 @@ class IHCMapRuntimeData:
     function_block_light_outputs: set[int]
     controller_write_executor: ThreadPoolExecutor
     yaml_visibility: dict[str, bool] = field(default_factory=dict)
+    unlinked_role_defaults: dict[int, str] = field(default_factory=dict)
+    controller_visibility: dict[tuple[str | None, str], bool] = field(default_factory=dict)
     slave_targets_by_label: dict[str, dict[str, str]] = field(default_factory=dict)
     slave_label_manager: Any = None
     hcs_metadata_detected: bool = False
@@ -283,10 +288,12 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
         hidden_unique_ids_by_entry: dict[str, set[str]] = {}
         disabled_unique_ids_by_entry: dict[str, set[str]] = {}
         visibility_by_entry: dict[str, dict[str, bool]] = {}
+        defaults_by_entry: dict[str, dict[tuple[str | None, str], bool]] = {}
         for config_entry in hass.config_entries.async_entries(DOMAIN):
             runtime = getattr(config_entry, "runtime_data", None)
             if isinstance(runtime, IHCMapRuntimeData):
                 visibility_by_entry[config_entry.entry_id] = runtime.yaml_visibility
+                defaults_by_entry[config_entry.entry_id] = runtime.controller_visibility
                 hidden_unique_ids_by_entry[config_entry.entry_id] = (
                     hidden_function_block_entity_unique_ids(runtime.project)
                     | keypress_button_unique_ids(
@@ -321,6 +328,8 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
                 else None
             )
             visible_override = visibility_by_entry.get(entity.config_entry_id, {}).get(entity.unique_id)
+            if visible_override is None:
+                visible_override = entity_visibility_default(entity, defaults_by_entry.get(entity.config_entry_id, {}))
             if visible_override is not None:
                 hidden_by = None if visible_override else er.RegistryEntryHider.INTEGRATION
             disabled_by = (
@@ -788,6 +797,16 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     yaml_roles, yaml_fb_types, yaml_products, yaml_visibility = resolve_yaml_overrides(project, yaml_config)
     function_block_role_overrides.update(yaml_roles)
     function_block_roles.update(yaml_roles)
+    unlinked_role_defaults = unlinked_function_block_role_defaults(
+        project, yaml_config.get("unlinked_fb_inputs")
+    )
+    for resource_id, role in unlinked_role_defaults.items():
+        function_block_roles.setdefault(resource_id, role)
+    controller_visibility = controller_visibility_defaults(
+        project,
+        yaml_config.get("function_blocks_visible"),
+        yaml_config.get("product_keypress_visible"),
+    )
     for resource_id, entity_type in yaml_fb_types.items():
         if entity_type == "light":
             function_block_light_outputs.add(resource_id)
@@ -822,6 +841,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         function_block_light_outputs,
         ThreadPoolExecutor(max_workers=1, thread_name_prefix="ihc-command"),
         yaml_visibility=yaml_visibility,
+        unlinked_role_defaults=unlinked_role_defaults,
+        controller_visibility=controller_visibility,
         hcs_metadata_detected=(
             project.metadata_xml is not None
             and has_hcs_metadata(project.metadata_xml)
@@ -850,7 +871,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             settings_coordinator.data or {},
             index=metadata_index,
         )
-        current = dict(current_hcs_roles)
+        current = dict(entry.runtime_data.unlinked_role_defaults)
+        current.update(current_hcs_roles)
         current.update(entry.runtime_data.function_block_role_overrides)
         entry.runtime_data.hcs_function_block_roles = current_hcs_roles
         if current == entry.runtime_data.function_block_roles:
@@ -868,15 +890,17 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         hass.async_create_task(async_reload_for_role_change())
 
     entry.async_on_unload(settings_coordinator.async_add_listener(async_check_metadata_roles))
-    if yaml_visibility:
+    if yaml_visibility or controller_visibility:
         registry = er.async_get(hass)
 
         @callback
-        def apply_yaml_visibility(entity: er.RegistryEntry) -> None:
-            """Apply explicit YAML visibility while preserving user-hidden entries."""
+        def apply_yaml_visibility(entity: er.RegistryEntry, *, new: bool = False) -> None:
+            """Apply explicit visibility and defaults for new entities."""
             if entity.config_entry_id != entry.entry_id or entity.platform != DOMAIN:
                 return
             visible = yaml_visibility.get(entity.unique_id)
+            if visible is None and new:
+                visible = entity_visibility_default(entity, controller_visibility)
             if visible is None or entity.hidden_by == er.RegistryEntryHider.USER:
                 return
             hidden_by = None if visible else er.RegistryEntryHider.INTEGRATION
@@ -889,7 +913,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 return
             entity = registry.async_get(event.data["entity_id"])
             if entity is not None:
-                apply_yaml_visibility(entity)
+                apply_yaml_visibility(entity, new=True)
 
         entry.async_on_unload(
             hass.bus.async_listen(er.EVENT_ENTITY_REGISTRY_UPDATED, yaml_registry_created)
