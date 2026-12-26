@@ -1,0 +1,144 @@
+"""Optional YAML overrides for IHC Mapper classification and visibility."""
+
+from __future__ import annotations
+
+import logging
+from typing import Any
+
+_LOGGER = logging.getLogger(__name__)
+_BOOLEAN_TYPES = {"resource_input", "resource_output", "resource_flag"}
+
+
+def _id(value: object) -> int | None:
+    if isinstance(value, bool):
+        return None
+    try:
+        result = int(value) if isinstance(value, (str, int)) else -1
+    except ValueError:
+        return None
+    return result if result >= 0 else None
+
+
+def controller_yaml_config(
+    config: object, serial: str | None, single_controller: bool
+) -> dict[str, Any]:
+    """Select unscoped settings only when there is one controller."""
+    if not isinstance(config, dict):
+        return {}
+    result: dict[str, Any] = {}
+    if single_controller:
+        result = {key: config[key] for key in ("function_blocks", "products") if key in config}
+    elif config.get("function_blocks") or config.get("products"):
+        _LOGGER.warning("Ignoring unscoped IHC Mapper YAML overrides with multiple controllers")
+    controllers = config.get("controllers", [])
+    if not isinstance(controllers, list):
+        controllers = []
+    for controller in controllers:
+        if isinstance(controller, dict) and serial and str(controller.get("serial", "")).casefold() == serial.casefold():
+            for key in ("function_blocks", "products"):
+                if key in controller:
+                    result[key] = controller[key]
+    return result
+
+
+def resolve_yaml_overrides(project: Any, config: dict[str, Any]) -> tuple[
+    dict[int, str], dict[int, str], dict[int, str], dict[str, bool]
+]:
+    """Resolve element defaults and then resource exceptions against this project."""
+    roles: dict[int, str] = {}
+    lights: dict[int, str] = {}
+    products: dict[int, str] = {}
+    visibility: dict[str, bool] = {}
+    elements = {
+        element.id: element
+        for location in project.locations
+        for element in location.elements
+    }
+    resources: dict[int, tuple[int, Any]] = {}
+    for element in elements.values():
+        if element.kind == "function_block":
+            for resource in element.function_block_resources:
+                resources[resource.id] = (element.id, resource)
+
+    def set_visibility(resource_id: int, visible: object, direction: str) -> None:
+        if not isinstance(visible, bool):
+            return
+        prefix = "ihc_input_" if direction == "inputs" else "ihc_output_"
+        visibility[f"{prefix}{resource_id}"] = visible
+        visibility[f"{prefix}{resource_id}_events"] = visible
+
+    def apply_resource(resource_id: int, item: dict[str, Any], owner: int | None) -> None:
+        found = resources.get(resource_id)
+        if found is None or (owner is not None and found[0] != owner):
+            _LOGGER.warning("Unknown or mismatched IHC Mapper YAML resource %s", resource_id)
+            return
+        resource = found[1]
+        role = item.get("role")
+        entity_type = item.get("entity_type")
+        if isinstance(role, str) and role in {"state", "pulse"} and resource.resource_type in _BOOLEAN_TYPES:
+            roles[resource_id] = role
+        if isinstance(entity_type, str) and entity_type in {"light", "switch"} and resource.direction == "outputs" and resource.resource_type in {"resource_output", "resource_flag"}:
+            lights[resource_id] = entity_type
+            if roles.get(resource_id) != "pulse":
+                roles[resource_id] = "state"
+        set_visibility(resource_id, item.get("visible"), resource.direction)
+
+    entries = config.get("function_blocks", [])
+    if not isinstance(entries, list):
+        _LOGGER.warning("IHC Mapper YAML function_blocks must be a list")
+        entries = []
+    specific: list[tuple[int, dict[str, Any], int | None]] = []
+    for item in entries:
+        if not isinstance(item, dict):
+            continue
+        element_id = _id(item.get("element_id"))
+        resource_id = _id(item.get("resource_id"))
+        if element_id is not None and resource_id is not None:
+            _LOGGER.warning("Use one IHC Mapper YAML ID per entry")
+            continue
+        if resource_id is not None:
+            specific.append((resource_id, item, None))
+            continue
+        element = elements.get(element_id)
+        if element is None or element.kind != "function_block":
+            _LOGGER.warning("Unknown IHC Mapper YAML function block %s", element_id)
+            continue
+        for resource in element.function_block_resources:
+            defaults: dict[str, Any] = {"visible": item.get("visible")}
+            if resource.direction == "outputs" and resource.resource_type in _BOOLEAN_TYPES:
+                defaults["entity_type"] = item.get("entity_type")
+            apply_resource(resource.id, defaults, element_id)
+        nested = item.get("resources", [])
+        if isinstance(nested, list):
+            for child in nested:
+                if isinstance(child, dict) and (child_id := _id(child.get("resource_id"))) is not None:
+                    specific.append((child_id, child, element_id))
+    for resource_id, item, owner in specific:
+        apply_resource(resource_id, item, owner)
+    for resource_id, role in roles.items():
+        if role == "pulse" and resource_id in lights:
+            _LOGGER.warning("Ignoring light/switch override for pulse resource %s", resource_id)
+            lights.pop(resource_id)
+
+    entries = config.get("products", [])
+    if not isinstance(entries, list):
+        _LOGGER.warning("IHC Mapper YAML products must be a list")
+        entries = []
+    for item in entries:
+        if not isinstance(item, dict):
+            continue
+        element_id = _id(item.get("element_id"))
+        element = elements.get(element_id)
+        if element is None or element.kind != "product":
+            _LOGGER.warning("Unknown IHC Mapper YAML product %s", element_id)
+            continue
+        entity_type = item.get("entity_type")
+        if isinstance(entity_type, str) and entity_type in {"light", "switch"} and element.entity_type_preference_eligible:
+            products[element_id] = entity_type
+        visible = item.get("visible")
+        if isinstance(visible, bool):
+            for resource in element.inputs:
+                visibility[f"ihc_input_{resource.id}"] = visible
+            for resource in element.outputs:
+                visibility[f"ihc_output_{resource.id}"] = visible
+    return roles, lights, products, visibility
