@@ -4,7 +4,12 @@ IHC Mapper is configured through the Home Assistant integration setup. You can
 optionally use `configuration.yaml` to override how selected IHC resources are
 mapped to entities.
 
-After editing `configuration.yaml`, restart Home Assistant.
+After editing `configuration.yaml`, use **Developer Tools → YAML → Check
+configuration** to validate the file. IHC Mapper checks option names, types,
+IDs and controller selectors. Checking does not connect to the controller or
+verify that an ID exists in the project.
+
+Restart Home Assistant to apply changes.
 
 ## YAML configuration
 
