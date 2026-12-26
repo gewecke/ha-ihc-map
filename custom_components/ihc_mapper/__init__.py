@@ -824,9 +824,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         function_block_roles.setdefault(resource_id, role)
     controller_visibility = controller_visibility_defaults(
         project,
-        yaml_config.get("function_blocks_visible"),
-        yaml_config.get("product_keypress_visible"),
-        yaml_config.get("function_block_interlinks_visible"),
+        yaml_config.get("visibility", {}).get("fb"),
+        yaml_config.get("visibility", {}).get("product_keypress"),
+        yaml_config.get("visibility", {}).get("fb_interlinks"),
     )
     for resource_id, entity_type in yaml_fb_types.items():
         if entity_type == "light":
@@ -882,7 +882,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         light_function_block_visibility_defaults(
             project,
             entry.runtime_data.function_block_light_is_main,
-            yaml_config.get("light_function_block_secondary_outputs_visible"),
+            yaml_config.get("visibility", {}).get("light_fb_secondary"),
         )
     )
 
