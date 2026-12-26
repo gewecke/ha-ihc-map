@@ -129,7 +129,9 @@ ihc_mapper:
 ## Finding IDs
 
 ID1 is shown in the controller's device information. For `element_id`, use
-the decimal `id` attribute of the product or function-block element in the
-project. For `resource_id`, use the decimal ID of the individual input, output,
-or other supported function-block resource inside that element. These IDs can
-differ. Quote ID1 and IP addresses in YAML to preserve their formatting.
+the decimal ID shown under **Serial number** on the product or function-block
+device page. This is the element's `id` attribute in the project.
+
+For `resource_id`, use the decimal ID of the individual input, output, or other
+supported function-block resource inside that element. These IDs can differ.
+Quote ID1 and IP addresses in YAML to preserve their formatting.
