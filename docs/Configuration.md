@@ -5,9 +5,9 @@ optionally use `configuration.yaml` to override how selected IHC resources are
 mapped to entities.
 
 After editing `configuration.yaml`, use **Developer Tools → YAML → Check
-configuration** to validate the file. IHC Mapper checks option names, types,
-IDs and controller selectors. Checking does not connect to the controller or
-verify that an ID exists in the project.
+configuration** to validate the file. IHC Mapper checks option names, types and
+controller selectors. Invalid element/resource IDs are skipped. Checking does
+not connect to the controller or verify that an ID exists in the project.
 
 Reload the IHC Mapper integration to apply changes. If the new YAML cannot be
 loaded or validated, IHC Mapper retains the last valid overrides and logs the
@@ -176,6 +176,12 @@ ihc_mapper:
         - element_id: 1234567
           entity_type: light
 ```
+
+## Unavailable overrides
+
+Overrides with invalid, missing or unknown element/resource IDs are ignored.
+Options that do not apply to a resource are also ignored. Other valid
+overrides continue to apply.
 
 ## Finding IDs
 
