@@ -117,7 +117,6 @@ def resolve_yaml_overrides(project: Any, config: dict[str, Any]) -> tuple[
     def apply_resource(resource_id: int, item: dict[str, Any], owner: int | None) -> None:
         found = resources.get(resource_id)
         if found is None or (owner is not None and found[0] != owner):
-            _LOGGER.warning("Unknown or mismatched IHC Mapper YAML resource %s", resource_id)
             return
         resource = found[1]
         role = item.get("role")
@@ -148,7 +147,6 @@ def resolve_yaml_overrides(project: Any, config: dict[str, Any]) -> tuple[
             continue
         element = elements.get(element_id)
         if element is None or element.kind != "function_block":
-            _LOGGER.warning("Unknown IHC Mapper YAML function block %s", element_id)
             continue
         for resource in element.function_block_resources:
             defaults: dict[str, Any] = {"visible": item.get("visible")}
@@ -164,7 +162,6 @@ def resolve_yaml_overrides(project: Any, config: dict[str, Any]) -> tuple[
         apply_resource(resource_id, item, owner)
     for resource_id, role in roles.items():
         if role == "pulse" and resource_id in lights:
-            _LOGGER.warning("Ignoring light/switch override for pulse resource %s", resource_id)
             lights.pop(resource_id)
 
     entries = config.get("products", [])
@@ -177,7 +174,6 @@ def resolve_yaml_overrides(project: Any, config: dict[str, Any]) -> tuple[
         element_id = _id(item.get("element_id"))
         element = elements.get(element_id)
         if element is None or element.kind != "product":
-            _LOGGER.warning("Unknown IHC Mapper YAML product %s", element_id)
             continue
         entity_type = item.get("entity_type")
         if isinstance(entity_type, str) and entity_type in {"light", "switch"} and element.entity_type_preference_eligible:
