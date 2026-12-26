@@ -806,6 +806,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         project,
         yaml_config.get("function_blocks_visible"),
         yaml_config.get("product_keypress_visible"),
+        yaml_config.get("function_block_interlinks_visible"),
     )
     for resource_id, entity_type in yaml_fb_types.items():
         if entity_type == "light":
