@@ -183,6 +183,11 @@ Overrides with invalid, missing or unknown element/resource IDs are ignored.
 Options that do not apply to a resource are also ignored. Other valid
 overrides continue to apply.
 
+IHC Mapper creates a Home Assistant Repairs issue when it skips an override.
+The issue lists the affected entries and clears after you correct the settings
+and reload the integration. The controller connection and valid overrides
+continue working.
+
 ## Finding IDs
 
 We recommend managing supported IHC Mapper settings in House Control Studio
