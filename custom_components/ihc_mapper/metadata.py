@@ -602,3 +602,47 @@ def resolve_project_roles(
             )
         )
     return resolved
+
+
+def controller_defaults(project: ElementTree.Element | None) -> dict[str, object]:
+    """Read optional project-level HCS defaults in Mapper's YAML shape."""
+    if project is None:
+        return {}
+    try:
+        integration = integration_metadata(project.get("note"))
+    except ValueError:
+        return {}
+    if not integration:
+        return {}
+    mapper = integration.get("ihcMapper")
+    if not isinstance(mapper, dict):
+        return {}
+    defaults = mapper.get("controllerDefaults")
+    if not isinstance(defaults, dict):
+        return {}
+    result: dict[str, object] = {}
+    if defaults.get("unlinkedFbInputs") in ("pulse", "state"):
+        result["unlinked_fb_inputs"] = defaults["unlinkedFbInputs"]
+    visibility = defaults.get("visibility")
+    if isinstance(visibility, dict):
+        valid = {
+            key: visibility[key]
+            for key in ("fb", "fb_interlinks", "light_fb_secondary", "product_keypress")
+            if isinstance(visibility.get(key), bool)
+        }
+        if valid:
+            result["visibility"] = valid
+    return result
+
+
+def merge_controller_defaults(
+    hcs_defaults: dict[str, object], local: dict[str, object]
+) -> dict[str, object]:
+    """Merge project defaults with local YAML, which always takes precedence."""
+    merged = dict(hcs_defaults)
+    merged.update(local)
+    hcs_visibility = hcs_defaults.get("visibility")
+    local_visibility = local.get("visibility")
+    if isinstance(hcs_visibility, dict) and isinstance(local_visibility, dict):
+        merged["visibility"] = {**hcs_visibility, **local_visibility}
+    return merged
