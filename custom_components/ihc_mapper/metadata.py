@@ -606,10 +606,13 @@ def resolve_project_roles(
 
 def controller_defaults(project: ElementTree.Element | None) -> dict[str, object]:
     """Read optional project-level HCS defaults in Mapper's YAML shape."""
-    if project is None:
+    if project is None or project.tag != "utcs_project":
+        return {}
+    groups = project.find("./groups")
+    if groups is None:
         return {}
     try:
-        integration = integration_metadata(project.get("note"))
+        integration = integration_metadata(groups.get("note"))
     except ValueError:
         return {}
     if not integration:
