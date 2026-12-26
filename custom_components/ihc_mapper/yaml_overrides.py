@@ -12,13 +12,17 @@ _BOOLEAN_TYPES = {"resource_input", "resource_output", "resource_flag"}
 
 
 def _id(value: object) -> int | None:
+    """Parse a non-negative decimal ID without accepting booleans."""
     if isinstance(value, bool):
         return None
-    try:
-        result = int(value) if isinstance(value, (str, int)) else -1
-    except ValueError:
-        return None
-    return result if result >= 0 else None
+    if isinstance(value, int):
+        return value if value >= 0 else None
+    if isinstance(value, str) and value.isascii() and value.isdecimal():
+        try:
+            return int(value)
+        except ValueError:
+            pass
+    return None
 
 
 def _project_id_hex(value: object) -> str | None:
@@ -137,8 +141,12 @@ def resolve_yaml_overrides(project: Any, config: dict[str, Any]) -> tuple[
     for item in entries:
         if not isinstance(item, dict):
             continue
+        if ("element_id" in item) == ("resource_id" in item):
+            continue
         element_id = _id(item.get("element_id"))
         resource_id = _id(item.get("resource_id"))
+        if element_id is None and resource_id is None:
+            continue
         if element_id is not None and resource_id is not None:
             _LOGGER.warning("Use one IHC Mapper YAML ID per entry")
             continue
@@ -185,3 +193,73 @@ def resolve_yaml_overrides(project: Any, config: dict[str, Any]) -> tuple[
             for resource in element.outputs:
                 visibility[f"ihc_output_{resource.id}"] = visible
     return roles, lights, products, visibility
+
+
+def yaml_override_issues(project: Any, config: dict[str, Any]) -> list[str]:
+    """Describe skipped overrides without exposing raw YAML values."""
+    elements = {
+        element.id: element
+        for location in project.locations
+        for element in location.elements
+    }
+    resources = {
+        resource.id: (element.id, resource)
+        for element in elements.values() if element.kind == "function_block"
+        for resource in element.function_block_resources
+    }
+    issues: list[str] = []
+
+    def check_resource(item: object, path: str, owner: int | None = None) -> None:
+        if not isinstance(item, dict):
+            issues.append(f"{path}: invalid entry")
+            return
+        resource_id = _id(item.get("resource_id"))
+        if resource_id is None:
+            issues.append(f"{path}: invalid or missing resource ID")
+            return
+        found = resources.get(resource_id)
+        if found is None or (owner is not None and found[0] != owner):
+            issues.append(f"{path}: resource {resource_id} not found in the expected function block")
+            return
+        resource = found[1]
+        if "role" in item and resource.resource_type not in _BOOLEAN_TYPES:
+            issues.append(f"{path}: role cannot be set for resource {resource_id}")
+        if "entity_type" in item and (
+            resource.direction != "outputs"
+            or resource.resource_type not in {"resource_output", "resource_flag"}
+        ):
+            issues.append(f"{path}: entity type cannot be set for resource {resource_id}")
+        elif item.get("role") == "pulse" and "entity_type" in item:
+            issues.append(f"{path}: a pulse cannot be a light or switch ({resource_id})")
+
+    for index, item in enumerate(config.get("function_blocks", [])):
+        path = f"function_blocks[{index}]"
+        if not isinstance(item, dict):
+            issues.append(f"{path}: invalid entry")
+            continue
+        if ("element_id" in item) == ("resource_id" in item):
+            issues.append(f"{path}: specify one element or resource ID")
+            continue
+        if "resource_id" in item:
+            check_resource(item, path)
+            continue
+        element_id = _id(item.get("element_id"))
+        element = elements.get(element_id)
+        if element_id is None:
+            issues.append(f"{path}: invalid element ID")
+        elif element is None or element.kind != "function_block":
+            issues.append(f"{path}: function block {element_id} not found")
+        elif isinstance(item.get("resources"), list):
+            for child_index, child in enumerate(item["resources"]):
+                check_resource(child, f"{path}.resources[{child_index}]", element_id)
+    for index, item in enumerate(config.get("products", [])):
+        path = f"products[{index}]"
+        element_id = _id(item.get("element_id")) if isinstance(item, dict) else None
+        element = elements.get(element_id)
+        if element_id is None:
+            issues.append(f"{path}: invalid or missing element ID")
+        elif element is None or element.kind != "product":
+            issues.append(f"{path}: product {element_id} not found")
+        elif "entity_type" in item and not element.entity_type_preference_eligible:
+            issues.append(f"{path}: entity type cannot be set for product {element_id}")
+    return issues
