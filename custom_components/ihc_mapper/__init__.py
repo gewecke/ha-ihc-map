@@ -14,6 +14,7 @@ from urllib.parse import urlsplit
 
 import voluptuous as vol
 
+from homeassistant.config import async_hass_config_yaml
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import EVENT_CALL_SERVICE, Event, HomeAssistant, ServiceCall, callback
@@ -275,6 +276,7 @@ class IHCMapRuntimeData:
 async def async_setup(hass: HomeAssistant, config: dict) -> bool:
     """Register IHC Mapper developer actions."""
     hass.data[f"{DOMAIN}_yaml"] = config.get(DOMAIN, {})
+    hass.data[f"{DOMAIN}_yaml_loaded_entries"] = set()
 
     async def async_apply_visibility_rules(call: ServiceCall) -> None:
         """Reapply current visibility and enablement defaults to existing entities."""
@@ -353,8 +355,24 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
     return True
 
 
+async def _async_reload_yaml(hass: HomeAssistant) -> None:
+    """Load and validate Mapper's YAML using Home Assistant's YAML loader."""
+    try:
+        config = await async_hass_config_yaml(hass)
+        overrides = validate_yaml_config(config.get(DOMAIN, {}))
+    except Exception:  # noqa: BLE001
+        _LOGGER.exception(
+            "Unable to reload IHC Mapper YAML; retaining the last valid overrides"
+        )
+        return
+    hass.data[f"{DOMAIN}_yaml"] = overrides
+
+
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Connect to the configured controller and load its active project."""
+    loaded_entries = hass.data.setdefault(f"{DOMAIN}_yaml_loaded_entries", set())
+    if entry.entry_id in loaded_entries:
+        await _async_reload_yaml(hass)
     setup_started = phase_started = monotonic()
 
     def mark_phase(phase: str) -> None:
@@ -950,6 +968,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             if not notifications_enabled:
                 _LOGGER.warning("Unable to enable IHC runtime notifications")
     mark_phase("notification registration")
+    loaded_entries.add(entry.entry_id)
     return True
 
 
