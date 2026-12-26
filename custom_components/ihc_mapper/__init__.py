@@ -12,6 +12,8 @@ from time import monotonic
 from typing import Any, Callable
 from urllib.parse import urlsplit
 
+import voluptuous as vol
+
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import EVENT_CALL_SERVICE, Event, HomeAssistant, ServiceCall, callback
@@ -46,6 +48,7 @@ from .controller import (
     read_wireless_statuses,
 )
 from .yaml_overrides import controller_yaml_config, resolve_yaml_overrides
+from .yaml_schema import validate_yaml_config
 from .fb_settings import read_function_block_settings
 from .coordinator import read_runtime_values
 from .visibility import (
@@ -61,6 +64,10 @@ from .metadata import (
     referenced_role_settings,
     resolve_project_roles,
     resolve_function_block_light_outputs,
+)
+
+CONFIG_SCHEMA = vol.Schema(
+    {vol.Optional(DOMAIN): validate_yaml_config}, extra=vol.ALLOW_EXTRA
 )
 
 _LOGGER = logging.getLogger(__name__)
