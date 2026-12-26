@@ -179,9 +179,10 @@ ihc_mapper:
 
 ## Finding IDs
 
-We recommend House Control Studio (HCS) for inspecting the IHC project and
-its resource IDs. HCS can also supply supported settings through project
-metadata, reducing the need to look up IDs or maintain YAML overrides.
+We recommend managing supported IHC Mapper settings in House Control Studio
+(HCS). HCS can supply them automatically through the project, reducing the
+need to maintain a separate configuration in Home Assistant. For manual
+overrides, HCS can also help you find resource IDs.
 
 ### Element ID
 
