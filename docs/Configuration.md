@@ -48,6 +48,7 @@ ihc_mapper:
 | `controllers` | list | Optional. Overrides scoped to a controller or project. |
 | `unlinked_fb_inputs` | string | Optional. Treat unlinked Boolean FB inputs as `pulse` or `state`. Default is `pulse`. |
 | `function_blocks_visible` | boolean | Optional. Default visibility for function-block I/O entities. Omit to use Mapper's link-based rules. |
+| `function_block_interlinks_visible` | boolean | Optional. Visibility for I/O linked exclusively to other function blocks. Takes precedence over `function_blocks_visible` for these resources. |
 | `product_keypress_visible` | boolean | Optional. Default visibility for product keypress buttons. Default is `false`. |
 
 Top-level lists apply only when exactly one controller is configured. For
@@ -96,6 +97,7 @@ hidden by the user remain hidden.
 | `products` | list | Optional. Product overrides for this section. |
 | `unlinked_fb_inputs` | string | Optional. Controller-specific `pulse` or `state` fallback. |
 | `function_blocks_visible` | boolean | Optional. Controller-specific FB I/O visibility default. |
+| `function_block_interlinks_visible` | boolean | Optional. Controller-specific visibility for FB interlinks. |
 | `product_keypress_visible` | boolean | Optional. Controller-specific product button visibility default. |
 
 Specify at least one of `id1`, `serial`, or `ip`. All specified selectors must
@@ -113,6 +115,16 @@ The visibility defaults apply to newly created entities. To reapply the
 configured defaults to existing entities, run
 `ihc_mapper.apply_visibility_rules` from Developer Tools → Actions. This
 action also resets manual visibility choices for IHC Mapper entities.
+
+Visibility is chosen in this order
+
+1. An individual `visible` override.
+2. `function_block_interlinks_visible` for resources linked exclusively to other function blocks.
+3. `function_blocks_visible` for other function-block resources.
+4. Mapper's existing defaults when no setting applies.
+
+An input or output also linked to a physical product does not count as an
+interlink. Unlinked resources do not count as interlinks either.
 
 Function-block visibility applies to runtime I/O entities, including their
 event and button controls. Product keypress visibility applies to button
@@ -194,5 +206,6 @@ ihc_mapper:
     - ip: "192.168.4.11"
       unlinked_fb_inputs: state
       function_blocks_visible: true
+      function_block_interlinks_visible: false
       product_keypress_visible: false
 ```
