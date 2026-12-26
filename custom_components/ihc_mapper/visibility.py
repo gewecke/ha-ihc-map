@@ -111,3 +111,52 @@ def function_block_output_is_binary_state(
         }
         and function_block_resource_role(resource, metadata_roles) != "pulse"
     )
+
+
+def unlinked_function_block_role_defaults(
+    project: IHCRunningProject, role: str | None
+) -> dict[int, str]:
+    """Return a fallback role for unlinked Boolean function-block inputs."""
+    if role not in ("state", "pulse"):
+        return {}
+    return {
+        resource.id: role
+        for location in project.locations
+        for element in location.elements
+        if element.kind == "function_block"
+        for resource in element.function_block_resources
+        if resource.direction == "inputs"
+        and resource.resource_type == "resource_input"
+        and not resource.linked
+    }
+
+
+def controller_visibility_defaults(
+    project: IHCRunningProject,
+    function_blocks_visible: bool | None,
+    product_keypress_visible: bool | None,
+) -> dict[tuple[str | None, str], bool]:
+    """Build optional controller defaults for runtime I/O and product buttons."""
+    defaults: dict[tuple[str | None, str], bool] = {}
+    for location in project.locations:
+        for element in location.elements:
+            if element.kind == "function_block" and function_blocks_visible is not None:
+                for resource in element.function_block_resources:
+                    prefix = "ihc_input_" if resource.direction == "inputs" else "ihc_output_"
+                    for suffix in ("", "_events"):
+                        defaults[(None, f"{prefix}{resource.id}{suffix}")] = function_blocks_visible
+            elif (
+                element.kind == "product"
+                and product_keypress_visible is not None
+                and (element.product_identifier or "").lower() in BUTTON_PRODUCT_IDS
+            ):
+                for resource in element.inputs:
+                    defaults[("button", f"ihc_input_{resource.id}")] = product_keypress_visible
+    return defaults
+
+
+def entity_visibility_default(entity, defaults: dict[tuple[str | None, str], bool]) -> bool | None:
+    """Look up a controller default for an entity registry entry."""
+    return defaults.get(
+        (entity.domain, entity.unique_id), defaults.get((None, entity.unique_id))
+    )
