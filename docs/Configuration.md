@@ -47,10 +47,7 @@ ihc_mapper:
 | `products` | list | Optional. Product overrides. |
 | `controllers` | list | Optional. Overrides scoped to a controller or project. |
 | `unlinked_fb_inputs` | string | Optional. Treat unlinked Boolean FB inputs as `pulse` or `state`. Default is `pulse`. |
-| `function_blocks_visible` | boolean | Optional. Default visibility for function-block I/O entities. Omit to use Mapper's link-based rules. |
-| `function_block_interlinks_visible` | boolean | Optional. Visibility for I/O linked exclusively to other function blocks. Takes precedence over `function_blocks_visible` for these resources. |
-| `light_function_block_secondary_outputs_visible` | boolean | Optional. Keep a function block's main light visible and control its other output entities. |
-| `product_keypress_visible` | boolean | Optional. Default visibility for product keypress buttons. Default is `false`. |
+| `visibility` | mapping | Optional. Default visibility settings. |
 
 Top-level lists apply only when exactly one controller is configured. For
 multiple controllers, use `controllers`.
@@ -82,10 +79,18 @@ Native dimming and specialized product types retain their mapping.
 
 ### Visibility
 
-Set `visible` to `true` or `false` to override the default visibility of the
-element's I/O entities or an individual resource. Resource overrides take
-precedence. This setting does not enable disabled entities. Entities explicitly
-hidden by the user remain hidden.
+The `visibility` mapping accepts the following options.
+
+| Variable | Type | Description |
+| --- | --- | --- |
+| `fb` | boolean | Optional. Default visibility for function-block I/O. |
+| `fb_interlinks` | boolean | Optional. Visibility for I/O linked exclusively to other function blocks. |
+| `light_fb_secondary` | boolean | Optional. Visibility for other outputs of a function block with a main light. |
+| `product_keypress` | boolean | Optional. Default visibility for product keypress buttons. |
+
+Set `visible` on an element or resource to override these defaults. Resource
+overrides take precedence. This setting does not enable disabled entities.
+Entities explicitly hidden by the user remain hidden.
 
 ### Controllers
 
@@ -97,10 +102,7 @@ hidden by the user remain hidden.
 | `function_blocks` | list | Optional. Function-block overrides for this section. |
 | `products` | list | Optional. Product overrides for this section. |
 | `unlinked_fb_inputs` | string | Optional. Controller-specific `pulse` or `state` fallback. |
-| `function_blocks_visible` | boolean | Optional. Controller-specific FB I/O visibility default. |
-| `function_block_interlinks_visible` | boolean | Optional. Controller-specific visibility for FB interlinks. |
-| `light_function_block_secondary_outputs_visible` | boolean | Optional. Controller-specific visibility for secondary outputs of light function blocks. |
-| `product_keypress_visible` | boolean | Optional. Controller-specific product button visibility default. |
+| `visibility` | mapping | Optional. Controller-specific visibility settings. |
 
 Specify at least one of `id1`, `serial`, or `ip`. All specified selectors must
 match. A section is ignored if any selector does not match. Two controllers
@@ -121,9 +123,9 @@ action also resets manual visibility choices for IHC Mapper entities.
 Visibility is chosen in this order
 
 1. An individual `visible` override.
-2. `light_function_block_secondary_outputs_visible` for outputs of a function block with a main light. When configured, the main light defaults to visible and other outputs use this setting.
-3. `function_block_interlinks_visible` for resources linked exclusively to other function blocks.
-4. `function_blocks_visible` for other function-block resources.
+2. `visibility.light_fb_secondary` for outputs of a function block with a main light. When configured, the main light defaults to visible and other outputs use this setting.
+3. `visibility.fb_interlinks` for resources linked exclusively to other function blocks.
+4. `visibility.fb` for other function-block resources.
 5. Mapper's existing defaults when no setting applies.
 
 The light function-block setting applies only when Mapper identifies a main
@@ -211,9 +213,11 @@ ihc_mapper:
   controllers:
     - ip: "192.168.4.11"
       unlinked_fb_inputs: state
-      function_blocks_visible: true
-      function_block_interlinks_visible: false
-      product_keypress_visible: false
+      visibility:
+        fb: true
+        fb_interlinks: false
+        light_fb_secondary: false
+        product_keypress: false
 ```
 
 ### Show the main light and hide its other outputs
@@ -222,7 +226,8 @@ ihc_mapper:
 ihc_mapper:
   controllers:
     - ip: "192.168.4.11"
-      light_function_block_secondary_outputs_visible: false
+      visibility:
+        light_fb_secondary: false
 ```
 
 Set the option to `true` to show the other outputs by default. Individual
