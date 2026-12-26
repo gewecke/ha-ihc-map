@@ -132,7 +132,8 @@ def validate_yaml_config(value: object) -> dict[str, Any]:
     """Validate the integration's YAML without contacting the controller."""
     if value is None:
         return {}
-    item = _skip_invalid_ids(_mapping(value, "ihc_mapper", {*CONTROLLER_OPTIONS, "controllers"}))
+    raw = _mapping(value, "ihc_mapper", {*CONTROLLER_OPTIONS, "controllers"})
+    item = _skip_invalid_ids(raw)
     _overrides(item, "ihc_mapper")
     controllers = _list(item.get("controllers", []), "ihc_mapper.controllers")
     if "controllers" in item:
@@ -152,4 +153,4 @@ def validate_yaml_config(value: object) -> dict[str, Any]:
             raise ValueError(f"{path}.ip must be an IP address without a scheme or port")
         _overrides(controller, path)
         item["controllers"].append(controller)
-    return item
+    return raw
