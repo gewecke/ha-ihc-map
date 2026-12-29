@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable
+
 PRODUCT_NAMES: dict[str, str] = {
     "_0x2119": "1-button push button",
     "_0x2120": "PIR presence sensor",
@@ -124,3 +126,17 @@ def product_model(product_identifier: str | None) -> str | None:
     if identifier.startswith("0x"):
         identifier = f"_{identifier}"
     return PRODUCT_NAMES.get(identifier)
+
+
+def product_variant(product_identifier: str | None, child_tags: Iterable[str]) -> str | None:
+    """Distinguish the two regional definitions sharing product code 2125."""
+    if (product_identifier or "").strip().lower() != "_0x2125":
+        return None
+    tags = tuple(child_tags)
+    if "resource_temperature" in tags:
+        return "temperature"
+    if tags.count("dataline_input") == 3 and not any(
+        tag.startswith("resource_") for tag in tags
+    ):
+        return "button"
+    return "unknown"
