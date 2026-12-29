@@ -16,7 +16,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from . import IHCMapRuntimeData
-from .const import BINARY_SENSOR_PRODUCT_IDS, DOMAIN
+from .const import DOMAIN
 from .coordinator import IHCResourceCoordinatorEntity
 from .controller import (
     IHCElement,
@@ -151,7 +151,7 @@ async def async_setup_entry(
         for location in runtime.project.locations
         for element in location.elements
         if element.kind == "product"
-        and (element.product_identifier or "").lower() in BINARY_SENSOR_PRODUCT_IDS
+        and element.is_binary_sensor_product
         for input_resource, description in _binary_inputs(element)
     )
     async_add_entities(
