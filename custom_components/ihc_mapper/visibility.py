@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
-from .const import BUTTON_PRODUCT_IDS
+
 from .controller import IHCFunctionBlockResource, IHCRunningProject
 
 
@@ -49,7 +49,7 @@ def keypress_button_unique_ids(
         for element in location.elements:
             if (
                 element.kind == "product"
-                and (element.product_identifier or "").lower() in BUTTON_PRODUCT_IDS
+                and element.is_button_product
             ):
                 unique_ids.update(
                     f"ihc_input_{resource.id}" for resource in element.inputs
@@ -159,7 +159,7 @@ def controller_visibility_defaults(
             elif (
                 element.kind == "product"
                 and product_keypress_visible is not None
-                and (element.product_identifier or "").lower() in BUTTON_PRODUCT_IDS
+                and element.is_button_product
             ):
                 for resource in element.inputs:
                     defaults[("button", f"ihc_input_{resource.id}")] = product_keypress_visible
