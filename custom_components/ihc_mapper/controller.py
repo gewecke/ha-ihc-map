@@ -13,10 +13,12 @@ from ihcsdk.ihccontroller import IHCController
 from requests.adapters import HTTPAdapter
 
 from .const import (
+    BINARY_SENSOR_PRODUCT_IDS,
     BUTTON_PRODUCT_IDS,
+    MEASUREMENT_PRODUCT_IDS,
     PRODUCT_ENTITY_PREFERENCE_IDS,
 )
-from .product_catalog import product_model
+from .product_catalog import product_model, product_variant
 from .metadata import product_entity_type
 
 _LOGGER = logging.getLogger(__name__)
@@ -107,6 +109,31 @@ class IHCElement:
     wireless_serial_number: int | None = None
     preferred_entity_type: str | None = None
     entity_type_preference_eligible: bool = False
+    product_variant: str | None = None
+
+    @property
+    def is_button_product(self) -> bool:
+        """Return whether this product exposes keypresses."""
+        code = (self.product_identifier or "").lower()
+        if code == "_0x2125":
+            return self.product_variant == "button"
+        return code in BUTTON_PRODUCT_IDS
+
+    @property
+    def is_binary_sensor_product(self) -> bool:
+        """Return whether this product exposes binary sensor states."""
+        code = (self.product_identifier or "").lower()
+        return code in BINARY_SENSOR_PRODUCT_IDS and (
+            code != "_0x2125" or self.product_variant == "temperature"
+        )
+
+    @property
+    def is_measurement_product(self) -> bool:
+        """Return whether this product exposes measured values."""
+        code = (self.product_identifier or "").lower()
+        return code in MEASUREMENT_PRODUCT_IDS and (
+            code != "_0x2125" or self.product_variant == "temperature"
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -357,8 +384,12 @@ def _product_keypress_input_ids(project: ElementTree.Element) -> set[int]:
     for product in project.iter():
         if (
             not product.tag.startswith("product_")
-            or product.attrib.get("product_identifier", "").lower()
-            not in BUTTON_PRODUCT_IDS
+            or (
+                product.attrib.get("product_identifier", "").lower() not in BUTTON_PRODUCT_IDS
+                and product_variant(
+                    product.attrib.get("product_identifier"), (child.tag for child in product)
+                ) != "button"
+            )
         ):
             continue
         for resource in product.iter():
@@ -507,6 +538,7 @@ def _parse_location(
             if element_id is None:
                 continue
 
+            variant = None
             if node.tag == "functionblock":
                 kind = "function_block"
                 product_identifier = None
@@ -520,9 +552,15 @@ def _parse_location(
                 product_identifier = (
                     node.attrib.get("product_identifier", "").strip() or None
                 )
-                model = product_model(product_identifier) or (
-                    f"Unknown Product ({product_identifier or element_id})"
-                )
+                variant = product_variant(product_identifier, (child.tag for child in node))
+                if variant == "button":
+                    model = "3-button switch"
+                elif variant == "unknown":
+                    model = f"Unknown Product ({product_identifier})"
+                else:
+                    model = product_model(product_identifier) or (
+                        f"Unknown Product ({product_identifier or element_id})"
+                    )
             name = node.attrib.get("name", "").strip()
             if kind == "product":
                 name = node.attrib.get("position", "").strip() or name
@@ -530,9 +568,7 @@ def _parse_location(
                 if kind == "function_block":
                     name = f"Unknown ({element_id})"
                 else:
-                    name = product_model(product_identifier) or (
-                        f"Unknown Product ({product_identifier or element_id})"
-                    )
+                    name = model
             outputs = (
                 tuple(
                     IHCOutput(
@@ -739,6 +775,7 @@ def _parse_location(
                         else None
                     ),
                     entity_type_preference_eligible=preference_eligible,
+                    product_variant=variant,
                 )
             )
 

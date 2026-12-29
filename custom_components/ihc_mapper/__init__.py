@@ -28,15 +28,12 @@ from homeassistant.util import dt as dt_util
 from ihcsdk.ihccontroller import IHCController
 
 from .const import (
-    BINARY_SENSOR_PRODUCT_IDS,
-    BUTTON_PRODUCT_IDS,
     CONF_AREA_MAPPINGS,
     CONF_SLAVE_LABEL_TARGETS,
     CONF_FUNCTION_BLOCK_ROLE_OVERRIDES,
     CONF_PRODUCT_ENTITY_OVERRIDES,
     DOMAIN,
     LIGHT_PRODUCT_IDS,
-    MEASUREMENT_PRODUCT_IDS,
 )
 from .controller import (
     ControllerAuthenticationError,
@@ -546,8 +543,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         for location in project.locations
         for element in location.elements
         if element.kind == "product"
-        and (element.product_identifier or "").lower() in (
-            BUTTON_PRODUCT_IDS | BINARY_SENSOR_PRODUCT_IDS | MEASUREMENT_PRODUCT_IDS
+        and (
+            element.is_button_product
+            or element.is_binary_sensor_product
+            or element.is_measurement_product
         )
         for input_resource in element.inputs
     }

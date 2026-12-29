@@ -20,7 +20,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from . import IHCMapRuntimeData
-from .const import DOMAIN, MEASUREMENT_PRODUCT_IDS
+from .const import DOMAIN
 from .controller import (
     IHCElement,
     IHCFunctionBlockSetting,
@@ -47,6 +47,8 @@ FUNCTION_BLOCK_NUMERIC_TYPES = {
 # Number of measured values of each type in the HCS product definition. The
 # remaining temperature resources on these products are calibration settings.
 MEASURED_RESOURCE_COUNTS: dict[str, dict[str, int]] = {
+    "_0x2122": {"resource_temperature": 3},
+    "_0x2123": {"resource_temperature": 2},
     "_0x2124": {"resource_temperature": 2},
     "_0x2125": {"resource_temperature": 2},
     "_0x2135": {"resource_humidity_level": 1, "resource_temperature": 2},
@@ -134,7 +136,7 @@ async def async_setup_entry(
         for location in runtime.project.locations
         for element in location.elements
         if element.kind == "product"
-        and (element.product_identifier or "").lower() in MEASUREMENT_PRODUCT_IDS
+        and element.is_measurement_product
         for input_resource in _measured_resources(element)
     )
     async_add_entities(

@@ -15,7 +15,7 @@ from .const import DOMAIN, VALVE_PRODUCT_IDS
 from .controller import IHCOutput
 from .coordinator import publish_runtime_value
 
-NORMALLY_CLOSED_PRODUCT_ID = "_0x2205"
+NORMALLY_CLOSED_PRODUCT_IDS = frozenset({"_0x2205", "_0x2211"})
 
 
 async def async_setup_entry(
@@ -83,13 +83,13 @@ class IHCProductValve(CoordinatorEntity, ValveEntity):
         output_is_on = bool(self.coordinator.data.get(self._output.id, False))
         return (
             output_is_on
-            if self._product_identifier != NORMALLY_CLOSED_PRODUCT_ID
+            if self._product_identifier not in NORMALLY_CLOSED_PRODUCT_IDS
             else not output_is_on
         )
 
     async def async_open_valve(self) -> None:
         """Open the valve."""
-        value = self._product_identifier == NORMALLY_CLOSED_PRODUCT_ID
+        value = self._product_identifier in NORMALLY_CLOSED_PRODUCT_IDS
         success = await self._runtime.async_controller_write(
             self._runtime.controller.set_runtime_value_bool, self._output.id, value
         )
@@ -101,7 +101,7 @@ class IHCProductValve(CoordinatorEntity, ValveEntity):
 
     async def async_close_valve(self) -> None:
         """Close the valve."""
-        value = self._product_identifier != NORMALLY_CLOSED_PRODUCT_ID
+        value = self._product_identifier not in NORMALLY_CLOSED_PRODUCT_IDS
         success = await self._runtime.async_controller_write(
             self._runtime.controller.set_runtime_value_bool, self._output.id, value
         )

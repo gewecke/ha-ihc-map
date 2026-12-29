@@ -16,7 +16,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from . import IHCMapRuntimeData
-from .const import BINARY_SENSOR_PRODUCT_IDS, DOMAIN
+from .const import DOMAIN
 from .coordinator import IHCResourceCoordinatorEntity
 from .controller import (
     IHCElement,
@@ -43,6 +43,10 @@ class BinaryInputDescription:
 PRODUCT_BINARY_INPUTS: dict[
     str, dict[str, tuple[BinaryInputDescription, ...]]
 ] = {
+    "_0x2120": {"dataline_input": (BinaryInputDescription(BinarySensorDeviceClass.OCCUPANCY),)},
+    "_0x2122": {"resource_input": (BinaryInputDescription(BinarySensorDeviceClass.PROBLEM),)},
+    "_0x2123": {"resource_input": (BinaryInputDescription(BinarySensorDeviceClass.PROBLEM),)},
+    "_0x2133": {"dataline_input": (BinaryInputDescription(), BinaryInputDescription())},
     "_0x21000004": {
         "dataline_input": (
             BinaryInputDescription(BinarySensorDeviceClass.MOTION),
@@ -147,7 +151,7 @@ async def async_setup_entry(
         for location in runtime.project.locations
         for element in location.elements
         if element.kind == "product"
-        and (element.product_identifier or "").lower() in BINARY_SENSOR_PRODUCT_IDS
+        and element.is_binary_sensor_product
         for input_resource, description in _binary_inputs(element)
     )
     async_add_entities(

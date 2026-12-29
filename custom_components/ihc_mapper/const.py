@@ -27,6 +27,11 @@ PRODUCT_ENTITY_PREFERENCE_IDS: Final = frozenset(
 )
 LIGHT_PRODUCT_IDS: Final = frozenset(
     {
+        "_0x4301",
+        "_0x4302",
+        "_0x4305",
+        "_0x4401",
+        "_0x4402",
         "_0x21000007",
         "_0x2202",
         "_0x2301",
@@ -44,13 +49,23 @@ LIGHT_PRODUCT_IDS: Final = frozenset(
     }
 )
 SIREN_PRODUCT_IDS: Final = frozenset({"_0x2203", "_0x2204"})
-VALVE_PRODUCT_IDS: Final = frozenset({"_0x2205", "_0x2206"})
+VALVE_PRODUCT_IDS: Final = frozenset({"_0x2205", "_0x2206", "_0x2211", "_0x2212"})
 FAN_PRODUCT_IDS: Final = frozenset({"_0x220c"})
 # Product codes whose Boolean inputs represent physical button presses. Other
 # product inputs (for example contact and motion sensors) need stateful sensor
 # entities and are deliberately handled separately.
 BUTTON_PRODUCT_IDS: Final = frozenset(
     {
+        "_0x2119",
+        "_0x211a",
+        "_0x211b",
+        "_0x211c",
+        "_0x211d",
+        "_0x211e",
+        "_0x2126",
+        "_0x2127",
+        "_0x4401",
+        "_0x4402",
         "_0x104",
         "_0x105",
         "_0x106",
@@ -91,6 +106,10 @@ BUTTON_PRODUCT_IDS: Final = frozenset(
 # Product codes whose discrete inputs are sensor states rather than key presses.
 BINARY_SENSOR_PRODUCT_IDS: Final = frozenset(
     {
+        "_0x2120",
+        "_0x2122",
+        "_0x2123",
+        "_0x2133",
         "_0x21000004",
         "_0x2109",
         "_0x210a",
@@ -120,6 +139,6 @@ BINARY_SENSOR_PRODUCT_IDS: Final = frozenset(
 # Product codes that publish numeric temperature, humidity, and illuminance
 # resources. Calibration settings are excluded when sensor entities are built.
 MEASUREMENT_PRODUCT_IDS: Final = frozenset(
-    {"_0x2124", "_0x2125", "_0x2135", "_0x2136", "_0x2138", "_0x2139"}
+    {"_0x2122", "_0x2123", "_0x2124", "_0x2125", "_0x2135", "_0x2136", "_0x2138", "_0x2139"}
 )
 

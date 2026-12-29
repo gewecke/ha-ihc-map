@@ -2,7 +2,30 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable
+
 PRODUCT_NAMES: dict[str, str] = {
+    "_0x2119": "1-button push button",
+    "_0x2120": "PIR presence sensor",
+    "_0x2122": "Temperature sensor with room and floor temperature and setpoint",
+    "_0x2123": "Temperature sensor with room temperature and setpoint",
+    "_0x2126": "3-button push button with 3 LEDs",
+    "_0x2127": "5-button push button",
+    "_0x2133": "Humidity and temperature contact sensor",
+    "_0x2210": "Heater",
+    "_0x2211": "Heating valve (normally closed)",
+    "_0x2212": "Heating valve (normally open)",
+    "_0x2213": "Shutter / blind",
+    "_0x4301": "Socket dimmer (1-button control)",
+    "_0x4302": "Lamp outlet dimmer (1-button control)",
+    "_0x4305": "Dimmer (1-button control)",
+    "_0x4401": "Combined dimmer (2-button, 1-button control)",
+    "_0x4402": "Combined dimmer (4-button, 1-button control)",
+    "_0x211a": "1-button push button with 1 LED",
+    "_0x211b": "2-button push button with 2 LEDs",
+    "_0x211c": "5-button push button with 3 LEDs",
+    "_0x211d": "6-button push button with 4 LEDs",
+    "_0x211e": "8-button push button with 4 LEDs",
     "_0x104": "Mini Modul 1-button switch",
     "_0x105": "Mini Modul 2-button switch",
     "_0x106": "Mini Modul 3-button switch",
@@ -103,3 +126,17 @@ def product_model(product_identifier: str | None) -> str | None:
     if identifier.startswith("0x"):
         identifier = f"_{identifier}"
     return PRODUCT_NAMES.get(identifier)
+
+
+def product_variant(product_identifier: str | None, child_tags: Iterable[str]) -> str | None:
+    """Distinguish the two regional definitions sharing product code 2125."""
+    if (product_identifier or "").strip().lower() != "_0x2125":
+        return None
+    tags = tuple(child_tags)
+    if "resource_temperature" in tags:
+        return "temperature"
+    if tags.count("dataline_input") == 3 and not any(
+        tag.startswith("resource_") for tag in tags
+    ):
+        return "button"
+    return "unknown"
