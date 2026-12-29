@@ -43,6 +43,10 @@ class BinaryInputDescription:
 PRODUCT_BINARY_INPUTS: dict[
     str, dict[str, tuple[BinaryInputDescription, ...]]
 ] = {
+    "_0x2120": {"dataline_input": (BinaryInputDescription(BinarySensorDeviceClass.OCCUPANCY),)},
+    "_0x2122": {"resource_input": (BinaryInputDescription(BinarySensorDeviceClass.PROBLEM),)},
+    "_0x2123": {"resource_input": (BinaryInputDescription(BinarySensorDeviceClass.PROBLEM),)},
+    "_0x2133": {"dataline_input": (BinaryInputDescription(), BinaryInputDescription())},
     "_0x21000004": {
         "dataline_input": (
             BinaryInputDescription(BinarySensorDeviceClass.MOTION),
