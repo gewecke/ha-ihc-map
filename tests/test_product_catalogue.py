@@ -45,5 +45,20 @@ class ProductCatalogueTest(unittest.TestCase):
         self.assertNotIn("_0x2125", const.BUTTON_PRODUCT_IDS)
 
 
+    def test_2125_resource_variants(self):
+        catalog = load_module("product_catalog")
+        cases = (
+            (["resource_temperature", "resource_input"], "temperature"),
+            (["dataline_input"] * 3, "button"),
+            (["dataline_input"] * 2, "unknown"),
+            (["dataline_input"] * 3 + ["resource_input"], "unknown"),
+            (["dataline_input"] * 3 + ["resource_temperature"], "temperature"),
+        )
+        for tags, expected in cases:
+            with self.subTest(tags=tags):
+                self.assertEqual(catalog.product_variant("_0x2125", tags), expected)
+        self.assertIsNone(catalog.product_variant("_0x2126", ["dataline_input"] * 3))
+
+
 if __name__ == "__main__":
     unittest.main()
