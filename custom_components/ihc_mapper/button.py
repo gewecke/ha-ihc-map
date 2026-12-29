@@ -10,7 +10,7 @@ from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from . import IHCMapRuntimeData
-from .const import BUTTON_PRODUCT_IDS, DOMAIN
+from .const import DOMAIN
 from .visibility import function_block_input_is_pulse
 
 
@@ -32,7 +32,7 @@ async def async_setup_entry(
         for location in runtime.project.locations
         for element in location.elements
         if element.kind == "product"
-        and (element.product_identifier or "").lower() in BUTTON_PRODUCT_IDS
+        and element.is_button_product
         for input_resource in element.inputs
     )
     async_add_entities(
